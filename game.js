@@ -1,1022 +1,715 @@
 (() => {
   "use strict";
 
-  // ==================== World Constants ====================
-  const WORLD_W = 1400;
-  const WORLD_H = 660;
-  const LANE_Y = 345;
-  const ALLY_CASTLE = { x: 115, y: LANE_Y, r: 62 };
-  const ENEMY_CASTLE = { x: WORLD_W - 115, y: LANE_Y, r: 66 };
-  const GOLD_MINE = { x: 255, y: 120, r: 44 };
+  // ==================== World & S-Curve Fairytale Map ====================
+  const WORLD_W = 1360;
+  const WORLD_H = 700;
 
-  const BUILD_PADS_TEMPLATE = [
-    { id: 0, x: 380, y: 205, label: "북서쪽 터" },
-    { id: 1, x: 380, y: 495, label: "남서쪽 터" },
-    { id: 2, x: 650, y: 205, label: "중앙 북쪽 터" },
-    { id: 3, x: 650, y: 495, label: "중앙 남쪽 터" },
+  // Winding S-curve storybook path (Entry Top-Left -> Castle Bottom-Right)
+  const PATH_POINTS = [
+    { x: 68, y: 175 },
+    { x: 380, y: 175 },
+    { x: 430, y: 205 },
+    { x: 430, y: 495 },
+    { x: 480, y: 530 },
+    { x: 845, y: 530 },
+    { x: 895, y: 490 },
+    { x: 895, y: 205 },
+    { x: 945, y: 170 },
+    { x: 1175, y: 170 },
+    { x: 1215, y: 215 },
+    { x: 1215, y: 510 },
   ];
 
-  const DIFF_CONFIG = {
-    kids: {
-      label: "🐣 키즈 모드",
-      startGold: 260,
-      passiveGold: 9,
-      allyCastleHp: 1800,
-      enemyCastleHp: 1200,
-      enemyHpMult: 0.72,
-      enemyDmgMult: 0.65,
-      enemySpdMult: 0.78,
-      waveInterval: 20,
-      unlockAllHeroes: true,
-    },
-    standard: {
-      label: "⚔️ 스탠다드",
-      startGold: 180,
-      passiveGold: 6,
-      allyCastleHp: 1300,
-      enemyCastleHp: 1650,
-      enemyHpMult: 1.0,
-      enemyDmgMult: 1.0,
-      enemySpdMult: 1.0,
-      waveInterval: 17,
-      unlockAllHeroes: false,
-    },
-    master: {
-      label: "🔥 마스터",
-      startGold: 160,
-      passiveGold: 5,
-      allyCastleHp: 1100,
-      enemyCastleHp: 2200,
-      enemyHpMult: 1.32,
-      enemyDmgMult: 1.25,
-      enemySpdMult: 1.15,
-      waveInterval: 14,
-      unlockAllHeroes: false,
-    },
+  // 8 Strategic Flower Pads nestled around S-curve bends
+  const PAD_SLOTS = [
+    { id: 0, x: 265, y: 278 },
+    { id: 1, x: 545, y: 270 },
+    { id: 2, x: 545, y: 425 },
+    { id: 3, x: 310, y: 445 },
+    { id: 4, x: 775, y: 420 },
+    { id: 5, x: 775, y: 265 },
+    { id: 6, x: 1030, y: 280 },
+    { id: 7, x: 1065, y: 455 },
+  ];
+
+  // Decorative storybook meadow scenery
+  const TREES = [
+    { x: 115, y: 85, s: 1.05 }, { x: 245, y: 78, s: 0.9 }, { x: 560, y: 92, s: 1.1 },
+    { x: 730, y: 85, s: 0.95 }, { x: 1095, y: 76, s: 1.0 }, { x: 1285, y: 95, s: 1.1 },
+    { x: 115, y: 365, s: 1.05 }, { x: 145, y: 585, s: 1.15 }, { x: 350, y: 625, s: 0.95 },
+    { x: 660, y: 635, s: 1.0 }, { x: 955, y: 630, s: 1.05 }, { x: 1300, y: 345, s: 0.95 },
+  ];
+
+  const FLOWERS = [
+    { x: 185, y: 265, c: "#fef08a" }, { x: 345, y: 100, c: "#fbcfe8" }, { x: 495, y: 145, c: "#fde047" },
+    { x: 660, y: 345, c: "#ffffff" }, { x: 675, y: 185, c: "#fbcfe8" }, { x: 845, y: 615, c: "#fef08a" },
+    { x: 990, y: 385, c: "#ffffff" }, { x: 1135, y: 340, c: "#fbcfe8" }, { x: 220, y: 530, c: "#fef08a" },
+    { x: 645, y: 455, c: "#fde047" }, { x: 440, y: 625, c: "#ffffff" }, { x: 1110, y: 590, c: "#fbcfe8" },
+  ];
+
+  const DIFF_CFG = {
+    kids: { label: "🐣 쉬움 (5~8세)", startGold: 180, lives: 15, hpMult: 0.72, spdMult: 0.80, rewardMult: 1.25 },
+    standard: { label: "⭐ 보통 (9~13세)", startGold: 145, lives: 12, hpMult: 1.0, spdMult: 1.0, rewardMult: 1.0 },
+    master: { label: "🔥 어려움 (고수)", startGold: 130, lives: 10, hpMult: 1.35, spdMult: 1.14, rewardMult: 0.95 },
   };
 
-  const HERO_DEFS = [
-    {
+  // The 4 Official Master Kkoryong Brother Towers!
+  const BROTHER_TOWERS = {
+    kkoryong: {
       id: "kkoryong",
-      name: "꼬룡이",
-      badge: "💚",
-      key: "Q",
-      color: "#38bdf8",
+      name: "🩵 꼬룡이",
+      title: "번개 별 속사",
+      desc: "빠르게 팡팡! 하늘색 별빛 번개 발사",
       imgSrc: "./assets/kkoryong.png",
-      unlockCost: 0,
-      role: "전사",
-      skillName: "⚡ 번개 돌격",
-      maxHp: 340,
-      atk: 26,
-      range: 64,
-      speed: 135,
-      atkCd: 0.75,
-      skillCd: 9,
+      cost: 50,
+      range: 215,
+      dmg: 22,
+      cd: 0.55,
+      color: "#38bdf8",
+      projKind: "star",
     },
-    {
+    ttungryong: {
       id: "ttungryong",
-      name: "뚱룡이",
-      badge: "🩷",
-      key: "W",
-      color: "#fb7185",
+      name: "🧡 뚱룡이",
+      title: "도넛 광역 대포",
+      desc: "딸기 도넛 폭탄! 주변 젤리 한방에 쾅",
       imgSrc: "./assets/ttungryong.png",
-      unlockCost: 0,
-      role: "탱커",
-      skillName: "🍩 도넛 회복",
-      maxHp: 480,
-      atk: 20,
-      range: 58,
-      speed: 112,
-      atkCd: 0.9,
-      skillCd: 11,
-    },
-    {
-      id: "gwiryeong",
-      name: "귀룡이",
-      badge: "💙",
-      key: "E",
-      color: "#e879f9",
-      imgSrc: "./assets/gwiryeong.png",
-      unlockCost: 80,
-      role: "마법사",
-      skillName: "🪞 거울 광선",
-      maxHp: 250,
-      atk: 30,
+      cost: 75,
       range: 205,
-      speed: 122,
-      atkCd: 0.95,
-      skillCd: 11,
+      dmg: 38,
+      splash: 92,
+      cd: 1.28,
+      color: "#fb923c",
+      projKind: "donut",
     },
-    {
+    gwiryeong: {
+      id: "gwiryeong",
+      name: "🩷 귀룡이",
+      title: "꽃빛 광선 + 응원",
+      desc: "반짝 레이저 + 옆 형제들 속도 UP!",
+      imgSrc: "./assets/gwiryeong.png",
+      cost: 80,
+      range: 235,
+      dmg: 30,
+      cd: 0.88,
+      auraRange: 230,
+      color: "#f472b6",
+      projKind: "beam",
+    },
+    naryong: {
       id: "naryong",
-      name: "나룡이",
-      badge: "💛",
-      key: "R",
-      color: "#facc15",
+      name: "💜 나룡이",
+      title: "졸음 비눗방울",
+      desc: "느리게 + 가끔 쿨쿨 잠재워요!",
       imgSrc: "./assets/naryong.png",
-      unlockCost: 100,
-      role: "서포터",
-      skillName: "💤 꿈나라 방울",
-      maxHp: 270,
-      atk: 19,
-      range: 185,
-      speed: 98,
-      atkCd: 1.0,
-      skillCd: 13,
+      cost: 65,
+      range: 210,
+      dmg: 14,
+      cd: 0.95,
+      slowDur: 2.8,
+      sleepChance: 0.28,
+      color: "#a78bfa",
+      projKind: "bubble",
     },
-  ];
-
-  const UNIT_DEFS = {
-    worker: { name: "일꾼", emoji: "👷", cost: 50, pop: 1, hp: 90, atk: 6, range: 40, speed: 118, atkCd: 1.2, color: "#facc15" },
-    knight: { name: "기사", emoji: "⚔️", cost: 35, pop: 1, hp: 165, atk: 15, range: 48, speed: 106, atkCd: 0.85, color: "#60a5fa" },
-    archer: { name: "궁수", emoji: "🏹", cost: 45, pop: 1, hp: 95, atk: 18, range: 195, speed: 100, atkCd: 0.95, color: "#34d399" },
-    healer: { name: "치유사", emoji: "✨", cost: 60, pop: 1, hp: 115, atk: 16, range: 175, speed: 96, atkCd: 1.2, color: "#f472b6", isHealer: true },
   };
 
-  const TOWER_DEFS = {
-    archer: { name: "🏹 화살 타워", desc: "빠른 단일 공격", cost: 65, range: 245, dmg: 18, cd: 0.65, color: "#38bdf8" },
-    flame: { name: "🔥 파이어 캐논", desc: "넓은 폭발 스플래시", cost: 85, range: 215, dmg: 26, splash: 78, cd: 1.35, color: "#f97316" },
-    frost: { name: "❄️ 빙결 첨탑", desc: "적 이동속도 45% 둔화", cost: 75, range: 225, dmg: 13, slow: 2.6, cd: 1.0, color: "#67e8f9" },
-    farm: { name: "🍩 도넛 농장", desc: "골드 +4/초 · 인구 +4", cost: 70, range: 0, dmg: 0, goldPerSec: 4, popBonus: 4, cd: 99, color: "#facc15" },
+  // Cute Hand-Drawn Cartoon Jelly Monsters!
+  const MONSTER_TYPES = {
+    purple: { name: "말랑 보라 젤리", hp: 62, speed: 74, reward: 14, radius: 22, body: "#a855f7", cheek: "#f472b6", style: "slime" },
+    orange: { name: "달리기 귤 젤리", hp: 48, speed: 112, reward: 16, radius: 19, body: "#fb923c", cheek: "#fef08a", style: "runner" },
+    beetle: { name: "투구 딱정 젤리", hp: 165, speed: 54, reward: 24, radius: 26, body: "#14b8a6", cheek: "#99f6e4", style: "armored" },
+    bat: { name: "날개 톡톡 박쥐", hp: 85, speed: 96, reward: 20, radius: 21, body: "#6366f1", cheek: "#f9a8d4", style: "bat" },
+    boss: { name: "👑 거대 젤리킹", hp: 820, speed: 46, reward: 120, radius: 44, body: "#ef4444", cheek: "#fde047", style: "boss", isBoss: true },
   };
 
-  const ENEMY_TYPES = {
-    slime: { name: "다크 슬라임", emoji: "👾", hp: 85, atk: 9, range: 42, speed: 78, atkCd: 1.0, gold: 12, xp: 18, radius: 19, color: "#a855f7" },
-    goblin: { name: "고블린 약탈자", emoji: "👺", hp: 125, atk: 14, range: 46, speed: 98, atkCd: 0.85, gold: 16, xp: 24, radius: 20, color: "#84cc16" },
-    orc: { name: "강철 오크", emoji: "👹", hp: 255, atk: 21, range: 52, speed: 66, atkCd: 1.1, gold: 24, xp: 36, radius: 25, color: "#ef4444" },
-    imp: { name: "화염 임프", emoji: "🔥", hp: 135, atk: 18, range: 175, speed: 84, atkCd: 1.15, gold: 20, xp: 30, radius: 20, color: "#fb923c", ranged: true },
-    boss: { name: "어둠의 마왕룡", emoji: "🐲", hp: 1150, atk: 42, range: 78, speed: 54, atkCd: 1.25, gold: 140, xp: 180, radius: 42, color: "#dc2626", isBoss: true },
-  };
+  const BEST_KEY = "kkoryong_defense_best_v2";
 
-  const BEST_KEY = "kkoryong_craft_best_v1";
+  // Preload 4 official master sprites
+  const sprites = {};
+  Object.values(BROTHER_TOWERS).forEach((t) => {
+    const im = new Image();
+    im.src = t.imgSrc;
+    sprites[t.id] = im;
+  });
 
-  // ==================== WebAudio Synthesizer ====================
+  // Precompute path segment lengths for smooth movement
+  const PATH_SEGS = [];
+  let TOTAL_PATH_LEN = 0;
+  for (let i = 0; i < PATH_POINTS.length - 1; i++) {
+    const a = PATH_POINTS[i];
+    const b = PATH_POINTS[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    PATH_SEGS.push({ a, b, len, startDist: TOTAL_PATH_LEN });
+    TOTAL_PATH_LEN += len;
+  }
+
+  function pointOnPath(d) {
+    const clamped = Math.max(0, Math.min(TOTAL_PATH_LEN, d));
+    for (let i = 0; i < PATH_SEGS.length; i++) {
+      const s = PATH_SEGS[i];
+      if (clamped <= s.startDist + s.len || i === PATH_SEGS.length - 1) {
+        const t = s.len > 0 ? (clamped - s.startDist) / s.len : 0;
+        return {
+          x: s.a.x + (s.b.x - s.a.x) * t,
+          y: s.a.y + (s.b.y - s.a.y) * t,
+          dirX: s.b.x >= s.a.x ? 1 : -1,
+        };
+      }
+    }
+    return { x: PATH_POINTS[0].x, y: PATH_POINTS[0].y, dirX: 1 };
+  }
+
+  // ==================== Cheerful Kid-Friendly Marimba SFX ====================
   const SFX = {
     ctx: null,
-    enabled: true,
+    on: true,
     ensure() {
-      if (!this.enabled) return null;
+      if (!this.on) return null;
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) this.ctx = new AC();
       }
-      if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
-      }
+      if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
       return this.ctx;
     },
-    tone(freq, dur = 0.12, type = "triangle", vol = 0.08, slideTo = null) {
+    note(freq, dur = 0.11, type = "sine", vol = 0.08, slide = null) {
       const ctx = this.ensure();
       if (!ctx) return;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + dur);
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(60, slide), t + dur);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(t);
+      o.stop(t + dur + 0.02);
     },
-    hit() { this.tone(240, 0.06, "square", 0.04, 110); },
-    arrow() { this.tone(720, 0.07, "sine", 0.04, 340); },
-    boom() { this.tone(130, 0.22, "sawtooth", 0.09, 42); },
-    gold() { this.tone(880, 0.08, "sine", 0.05, 1320); },
-    heal() { this.tone(520, 0.16, "sine", 0.06, 840); },
-    skill() {
-      this.tone(440, 0.12, "triangle", 0.08, 880);
-      setTimeout(() => this.tone(660, 0.18, "sine", 0.08, 1180), 80);
+    pop() { this.note(520, 0.08, "sine", 0.07, 780); },
+    shoot() { this.note(680, 0.06, "triangle", 0.045, 420); },
+    donut() { this.note(220, 0.18, "triangle", 0.08, 95); },
+    bubble() { this.note(420, 0.12, "sine", 0.06, 860); },
+    coin() {
+      this.note(880, 0.07, "sine", 0.06);
+      setTimeout(() => this.note(1318, 0.1, "sine", 0.06), 55);
     },
-    levelUp() {
-      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.14, "triangle", 0.08), i * 70));
+    place() {
+      [523, 659, 784].forEach((f, i) => setTimeout(() => this.note(f, 0.1, "triangle", 0.07), i * 55));
     },
-    bossHorn() {
-      this.tone(150, 0.55, "sawtooth", 0.1, 110);
+    magic() {
+      [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => this.note(f, 0.14, "sine", 0.08), i * 65));
+    },
+    hurt() { this.note(200, 0.18, "sawtooth", 0.07, 110); },
+    victory() {
+      [523, 659, 784, 1046, 784, 1046].forEach((f, i) => setTimeout(() => this.note(f, 0.16, "triangle", 0.09), i * 95));
     },
   };
 
-  // ==================== Helpers ====================
+  // ==================== Helpers & State ====================
   const $ = (id) => document.getElementById(id);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 
-  // Load 4 official transparent hero images
-  const heroImages = {};
-  HERO_DEFS.forEach((h) => {
-    const img = new Image();
-    img.src = h.imgSrc;
-    heroImages[h.id] = img;
-  });
-
-  // ==================== Game State ====================
   let selectedDiff = "kids";
   let G = null;
   let canvas, ctx;
   let rafId = null;
   let lastTs = 0;
   let bannerTimer = null;
-  let activeBuildPadId = null;
 
-  function loadBestRecord() {
-    try {
-      return JSON.parse(localStorage.getItem(BEST_KEY) || "null");
-    } catch (_) {
-      return null;
-    }
+  function loadBest() {
+    try { return JSON.parse(localStorage.getItem(BEST_KEY) || "null"); } catch (_) { return null; }
   }
-
-  function saveBestRecord(wave, kills, diff) {
-    const prev = loadBestRecord();
-    if (!prev || wave > prev.wave || (wave === prev.wave && kills > prev.kills)) {
-      try {
-        localStorage.setItem(BEST_KEY, JSON.stringify({ wave, kills, diff }));
-      } catch (_) {}
+  function saveBest(wave, score, diff) {
+    const prev = loadBest();
+    if (!prev || score > prev.score || wave > prev.wave) {
+      try { localStorage.setItem(BEST_KEY, JSON.stringify({ wave, score, diff })); } catch (_) {}
     }
-    renderBestRecordLine();
+    renderBestLine();
   }
-
-  function renderBestRecordLine() {
+  function renderBestLine() {
     const el = $("bestRecordLine");
     if (!el) return;
-    const rec = loadBestRecord();
-    if (!rec) {
-      el.textContent = "🏆 최고 기록: 첫 번째 정복자가 되어보세요!";
-    } else {
-      const dLabel = (DIFF_CONFIG[rec.diff] && DIFF_CONFIG[rec.diff].label) || rec.diff;
-      el.textContent = `🏆 최고 기록: WAVE ${rec.wave} · 처치 ${rec.kills}마리 (${dLabel})`;
-    }
+    const b = loadBest();
+    el.textContent = b
+      ? `🏆 최고 기록: WAVE ${b.wave} · ${b.score.toLocaleString()}점 (${(DIFF_CFG[b.diff] || {}).label || b.diff})`
+      : "🏆 최고 기록: 첫 번째 꼬룡이 마을 수호자가 되어보세요!";
   }
 
-  function showBanner(text, duration = 2400) {
+  function showBanner(msg, dur = 2200) {
     const el = $("waveBanner");
     if (!el) return;
-    el.textContent = text;
+    el.textContent = msg;
     el.classList.remove("hidden");
     clearTimeout(bannerTimer);
-    bannerTimer = setTimeout(() => el.classList.add("hidden"), duration);
+    bannerTimer = setTimeout(() => el.classList.add("hidden"), dur);
   }
 
-  function createGameState(diffKey) {
-    const cfg = DIFF_CONFIG[diffKey] || DIFF_CONFIG.standard;
-    const heroes = HERO_DEFS.map((def, idx) => {
-      const unlocked = cfg.unlockAllHeroes || def.unlockCost === 0;
-      return {
-        ...def,
-        isHero: true,
-        side: "ally",
-        unlocked,
-        alive: unlocked,
-        respawnTimer: 0,
-        lv: 1,
-        xp: 0,
-        xpNext: 90,
-        hp: def.maxHp,
-        curMaxHp: def.maxHp,
-        curAtk: def.atk,
-        x: ALLY_CASTLE.x + 110 + idx * 32,
-        y: LANE_Y - 75 + idx * 50,
-        radius: 28,
-        facing: 1,
-        atkTimer: 0,
-        skillTimer: 0,
-        hasteTimer: 0,
-        moveTarget: null,
-        animPhase: idx * 1.3,
-      };
-    });
+  function setCoach(step, brotherKey, title, msg) {
+    if (!G || G.coachDismissed) return;
+    G.tutStep = step;
+    const box = $("coachBubble");
+    if (!box) return;
+    if (step === 0) {
+      box.classList.add("hidden");
+      return;
+    }
+    $("coachImg").src = BROTHER_TOWERS[brotherKey].imgSrc;
+    $("coachTitle").textContent = title;
+    $("coachMsg").textContent = msg;
+    box.classList.remove("hidden");
+  }
 
-    const st = {
+  function createState(diffKey) {
+    const cfg = DIFF_CFG[diffKey] || DIFF_CFG.kids;
+    return {
       diffKey,
       cfg,
-      running: true,
       paused: false,
       ended: false,
       endless: false,
       speedMult: 1,
-      stance: "attack", // attack | defend
       gold: cfg.startGold,
-      goldAccum: 0,
-      basePopCap: 14,
+      lives: cfg.lives,
+      maxLives: cfg.lives,
+      score: 0,
+      kills: 0,
       wave: 0,
       maxWaves: 10,
-      waveCountdown: 4.0,
+      waveActive: false,
       spawnQueue: [],
       spawnTimer: 0,
-      allyCastleHp: cfg.allyCastleHp,
-      allyCastleMaxHp: cfg.allyCastleHp,
-      enemyCastleHp: cfg.enemyCastleHp,
-      enemyCastleMaxHp: cfg.enemyCastleHp,
-      heroes,
-      selectedHeroId: "all", // "all" or hero id
-      units: [],
-      enemies: [],
-      towers: BUILD_PADS_TEMPLATE.map((p) => ({ ...p, type: null, lv: 0, cdTimer: 0 })),
+      pads: PAD_SLOTS.map((p) => ({
+        ...p,
+        tower: null, // { id, lv, cdTimer, recoil, facing }
+      })),
+      selectedPadId: null,
+      monsters: [],
       projectiles: [],
-      effects: [],
+      particles: [],
+      beams: [],
       floatTexts: [],
-      kills: 0,
-      elapsedSec: 0,
-      nextUid: 1,
+      cdStar: 0,
+      cdSleep: 0,
+      cloudOffset: 0,
+      time: 0,
+      tutStep: 1, // 1=place first tower, 2=click wave start, 3=try magic/upgrade, 0=done
+      coachDismissed: false,
+      nextId: 1,
     };
-
-    // Start with 2 loyal workers mining gold right away!
-    spawnWorkerUnit(st, true);
-    spawnWorkerUnit(st, true);
-    return st;
   }
 
-  function getPopInfo(st) {
-    const farmPop = st.towers.reduce((sum, t) => sum + (t.type === "farm" ? TOWER_DEFS.farm.popBonus * t.lv : 0), 0);
-    const cap = st.basePopCap + farmPop;
-    const used = st.heroes.filter((h) => h.unlocked).length + st.units.length;
-    return { used, cap };
-  }
-
-  function getGoldPerSec(st) {
-    const farms = st.towers.reduce((sum, t) => sum + (t.type === "farm" ? TOWER_DEFS.farm.goldPerSec * t.lv : 0), 0);
-    const workers = st.units.filter((u) => u.kind === "worker").length;
-    return Math.round(st.cfg.passiveGold + farms + workers * 2.5);
-  }
-
-  function addFloatText(st, x, y, text, color = "#fde047", size = 16) {
-    st.floatTexts.push({ x, y, text, color, size, life: 1.0, maxLife: 1.0 });
-  }
-
-  function addRingEffect(st, x, y, maxR, color, dur = 0.45) {
-    st.effects.push({ kind: "ring", x, y, r: 10, maxR, color, life: dur, maxLife: dur });
-  }
-
-  function addBeamEffect(st, x1, y1, x2, y2, color, width = 14, dur = 0.45) {
-    st.effects.push({ kind: "beam", x1, y1, x2, y2, color, width, life: dur, maxLife: dur });
-  }
-
-  function spawnWorkerUnit(st, free = false) {
-    const def = UNIT_DEFS.worker;
-    if (!free) {
-      const pop = getPopInfo(st);
-      if (st.gold < def.cost || pop.used >= pop.cap) return false;
-      st.gold -= def.cost;
-    }
-    st.units.push({
-      uid: st.nextUid++,
-      kind: "worker",
-      side: "ally",
-      emoji: def.emoji,
-      color: def.color,
-      hp: def.hp,
-      maxHp: def.hp,
-      atk: def.atk,
-      range: def.range,
-      speed: def.speed,
-      atkCd: def.atkCd,
-      atkTimer: 0,
-      radius: 17,
-      x: ALLY_CASTLE.x + rand(30, 70),
-      y: ALLY_CASTLE.y - rand(30, 70),
-      workerState: "toMine", // toMine | mining | toCastle
-      mineTimer: 0,
-      carrying: false,
-      animPhase: rand(0, 6),
-    });
-    if (!free) SFX.gold();
-    return true;
-  }
-
-  function trainUnit(kind) {
-    if (!G || G.ended) return;
-    if (kind === "worker") {
-      if (spawnWorkerUnit(G, false)) {
-        addFloatText(G, ALLY_CASTLE.x + 20, ALLY_CASTLE.y - 60, "👷 일꾼 출격!", "#fde047", 15);
-      }
-      return;
-    }
-    const def = UNIT_DEFS[kind];
-    if (!def) return;
-    const pop = getPopInfo(G);
-    if (G.gold < def.cost || pop.used >= pop.cap) return;
-    G.gold -= def.cost;
-    G.units.push({
-      uid: G.nextUid++,
-      kind,
-      side: "ally",
-      emoji: def.emoji,
-      color: def.color,
-      isHealer: !!def.isHealer,
-      hp: def.hp,
-      maxHp: def.hp,
-      atk: def.atk,
-      range: def.range,
-      speed: def.speed,
-      atkCd: def.atkCd,
-      atkTimer: 0,
-      hasteTimer: 0,
-      radius: 18,
-      x: ALLY_CASTLE.x + 68,
-      y: LANE_Y + rand(-55, 55),
-      facing: 1,
-      animPhase: rand(0, 6),
-    });
-    SFX.arrow();
-    addFloatText(G, ALLY_CASTLE.x + 50, ALLY_CASTLE.y - 60, `${def.emoji} ${def.name} 출격!`, "#86efac", 14);
-  }
-
-  function unlockOrSelectHero(heroId) {
-    if (!G || G.ended) return;
-    const h = G.heroes.find((x) => x.id === heroId);
-    if (!h) return;
-    if (!h.unlocked) {
-      if (G.gold < h.unlockCost) return;
-      G.gold -= h.unlockCost;
-      h.unlocked = true;
-      h.alive = true;
-      h.hp = h.curMaxHp;
-      h.x = ALLY_CASTLE.x + 95;
-      h.y = LANE_Y + rand(-40, 40);
-      SFX.levelUp();
-      addRingEffect(G, h.x, h.y, 90, h.color, 0.55);
-      addFloatText(G, h.x, h.y - 45, `${h.badge} ${h.name} 합류!`, "#fde047", 18);
-      showBanner(`${h.badge} 영웅 ${h.name} 합류! [${h.key}] ${h.skillName}`, 2200);
-      G.selectedHeroId = heroId;
-      renderHeroConsole();
-      return;
-    }
-    G.selectedHeroId = G.selectedHeroId === heroId ? "all" : heroId;
-    renderHeroConsole();
-  }
-
-  function castHeroSkill(heroId) {
-    if (!G || G.ended || G.paused) return;
-    const h = G.heroes.find((x) => x.id === heroId);
-    if (!h) return;
-    if (!h.unlocked) {
-      unlockOrSelectHero(heroId);
-      return;
-    }
-    if (!h.alive || h.skillTimer > 0) return;
-
-    h.skillTimer = h.skillCd;
-    SFX.skill();
-
-    if (h.id === "kkoryong") {
-      // ⚡ 번개 돌격: Dash forward + massive AoE lightning strike!
-      const targetX = clamp(h.x + 150, 120, ENEMY_CASTLE.x - 50);
-      addBeamEffect(G, h.x, h.y, targetX, h.y, "#38bdf8", 18, 0.35);
-      h.x = targetX;
-      addRingEffect(G, h.x, h.y, 165, "#38bdf8", 0.55);
-      const dmg = Math.round(78 + h.lv * 18);
-      G.enemies.forEach((e) => {
-        if (dist(h, e) <= 170) {
-          damageEnemy(G, e, dmg, "#38bdf8");
-          e.x = clamp(e.x + 48, 120, ENEMY_CASTLE.x - 30);
-        }
-      });
-      if (Math.abs(h.x - ENEMY_CASTLE.x) < 210) damageEnemyCastle(G, Math.round(dmg * 0.7));
-      addFloatText(G, h.x, h.y - 48, "⚡ 번개 돌격!!", "#38bdf8", 18);
-    } else if (h.id === "ttungryong") {
-      // 🍩 슈퍼 도넛 먹방: Big heal to self & nearby allies + belly slam stun!
-      const healAmt = Math.round(135 + h.lv * 25);
-      h.hp = Math.min(h.curMaxHp, h.hp + healAmt);
-      addRingEffect(G, h.x, h.y, 185, "#fb7185", 0.6);
-      G.heroes.forEach((a) => {
-        if (a.alive && dist(h, a) <= 220) a.hp = Math.min(a.curMaxHp, a.hp + Math.round(healAmt * 0.7));
-      });
-      G.units.forEach((u) => {
-        if (dist(h, u) <= 220) u.hp = Math.min(u.maxHp, u.hp + Math.round(healAmt * 0.75));
-      });
-      const slamDmg = Math.round(52 + h.lv * 12);
-      G.enemies.forEach((e) => {
-        if (dist(h, e) <= 155) {
-          damageEnemy(G, e, slamDmg, "#fb7185");
-          e.sleepTimer = Math.max(e.sleepTimer || 0, 1.8);
-        }
-      });
-      SFX.heal();
-      addFloatText(G, h.x, h.y - 48, `🍩 도넛 파워 +${healAmt}!`, "#fda4af", 18);
-    } else if (h.id === "gwiryeong") {
-      // 🪞 미러 윙크 레이저: Full-lane prism beam + ally attack haste!
-      addBeamEffect(G, h.x + 15, h.y, ENEMY_CASTLE.x, h.y, "#e879f9", 26, 0.55);
-      const beamDmg = Math.round(88 + h.lv * 20);
-      G.enemies.forEach((e) => {
-        if (e.x >= h.x - 20 && Math.abs(e.y - h.y) <= 115) {
-          damageEnemy(G, e, beamDmg, "#f0abfc");
-        }
-      });
-      damageEnemyCastle(G, Math.round(beamDmg * 0.5));
-      G.heroes.forEach((a) => { if (a.alive) a.hasteTimer = 6.0; });
-      G.units.forEach((u) => { u.hasteTimer = 6.0; });
-      addFloatText(G, h.x, h.y - 48, "🪞 미러 윙크 광선! 공속 UP!", "#f0abfc", 18);
-    } else if (h.id === "naryong") {
-      // 💤 나무늘보 꿈나라 방울: Global slow + sleep bubbles on enemies!
-      addRingEffect(G, h.x, h.y, 290, "#facc15", 0.75);
-      const dmg = Math.round(35 + h.lv * 9);
-      G.enemies.forEach((e) => {
-        if (dist(h, e) <= 340) {
-          e.sleepTimer = e.isBoss ? 2.2 : 4.2;
-          e.slowTimer = 6.5;
-          damageEnemy(G, e, dmg, "#fde047");
-        }
-      });
-      addFloatText(G, h.x, h.y - 48, "💤 쿨쿨 꿈나라 수면!", "#fde047", 18);
-    }
-  }
-
-  function grantHeroXp(st, xpAmt) {
-    const aliveHeroes = st.heroes.filter((h) => h.unlocked && h.alive);
-    if (!aliveHeroes.length) return;
-    const share = Math.max(4, Math.round(xpAmt / aliveHeroes.length));
-    aliveHeroes.forEach((h) => {
-      h.xp += share;
-      while (h.xp >= h.xpNext && h.lv < 10) {
-        h.xp -= h.xpNext;
-        h.lv += 1;
-        h.xpNext = Math.round(h.xpNext * 1.45);
-        h.curMaxHp = Math.round(h.maxHp * (1 + (h.lv - 1) * 0.16));
-        h.curAtk = Math.round(h.atk * (1 + (h.lv - 1) * 0.18));
-        h.hp = h.curMaxHp;
-        SFX.levelUp();
-        addRingEffect(st, h.x, h.y, 85, "#fde047", 0.65);
-        addFloatText(st, h.x, h.y - 52, `⭐ ${h.name} LV.${h.lv}!`, "#fde047", 18);
-      }
-    });
-  }
-
-  function damageEnemy(st, e, dmg, color = "#ffffff") {
-    if (e.dead) return;
-    e.hp -= dmg;
-    addFloatText(st, e.x + rand(-10, 10), e.y - e.radius - 6, `-${dmg}`, color, e.isBoss ? 17 : 13);
-    if (e.hp <= 0) {
-      e.dead = true;
-      st.kills += 1;
-      st.gold += e.gold;
-      addRingEffect(st, e.x, e.y, e.radius * 1.8, e.color, 0.35);
-      addFloatText(st, e.x, e.y - 24, `+${e.gold}G`, "#fde047", 14);
-      grantHeroXp(st, e.xp);
-      SFX.gold();
-    }
-  }
-
-  function damageEnemyCastle(st, dmg) {
-    if (st.ended) return;
-    st.enemyCastleHp = Math.max(0, st.enemyCastleHp - dmg);
-    addFloatText(st, ENEMY_CASTLE.x + rand(-20, 20), ENEMY_CASTLE.y - 65, `-${dmg}`, "#fb923c", 16);
-    if (st.enemyCastleHp <= 0) {
-      finishGame(true, "어둠의 성채를 완전히 무너뜨렸습니다!");
-    }
-  }
-
-  function damageAllyCastle(st, dmg) {
-    if (st.ended) return;
-    st.allyCastleHp = Math.max(0, st.allyCastleHp - dmg);
-    addFloatText(st, ALLY_CASTLE.x + rand(-18, 18), ALLY_CASTLE.y - 65, `-${dmg}`, "#ef4444", 15);
-    if (st.allyCastleHp <= 0) {
-      finishGame(false, "아군 성채가 무너졌어요. 타워와 영웅 조합을 바꿔 다시 도전해 보세요!");
-    }
-  }
-
-  function startNextWave(st) {
-    st.wave += 1;
-    const w = st.wave;
+  // ==================== Wave Logic ====================
+  function buildWaveQueue(waveNum) {
     const q = [];
-    const count = 4 + Math.floor(w * 1.6);
+    const count = 6 + Math.floor(waveNum * 2.1);
     for (let i = 0; i < count; i++) {
-      let type = "slime";
-      if (w >= 2 && i % 3 === 1) type = "goblin";
-      if (w >= 3 && i % 4 === 2) type = "imp";
-      if (w >= 4 && i % 4 === 0) type = "orc";
+      let type = "purple";
+      if (waveNum >= 2 && i % 3 === 1) type = "orange";
+      if (waveNum >= 3 && i % 4 === 2) type = "bat";
+      if (waveNum >= 4 && i % 4 === 0) type = "beetle";
       q.push(type);
     }
-    if (w % 5 === 0) {
-      q.push("boss");
-      SFX.bossHorn();
-      showBanner(`🔥 BOSS WAVE ${w}! 어둠의 마왕룡 출현!`, 3200);
-    } else {
-      showBanner(`⚔️ WAVE ${w}${st.endless ? " (무한)" : ` / ${st.maxWaves}`} 시작!`, 2000);
-    }
-    st.spawnQueue = q;
-    st.spawnTimer = 0.4;
-    st.waveCountdown = st.cfg.waveInterval;
+    if (waveNum % 5 === 0) q.push("boss");
+    return q;
   }
 
-  function spawnEnemy(st, typeKey) {
-    const base = ENEMY_TYPES[typeKey] || ENEMY_TYPES.slime;
-    const waveScale = 1 + (st.wave - 1) * 0.13;
-    const hp = Math.round(base.hp * st.cfg.enemyHpMult * waveScale);
-    const atk = Math.round(base.atk * st.cfg.enemyDmgMult * (1 + (st.wave - 1) * 0.08));
-    st.enemies.push({
-      uid: st.nextUid++,
+  function launchNextWave() {
+    if (!G || G.ended || G.waveActive) return;
+    closeTowerPicker();
+    G.wave += 1;
+    G.waveActive = true;
+    G.spawnQueue = buildWaveQueue(G.wave);
+    G.spawnTimer = 0.25;
+
+    if (G.wave % 5 === 0) {
+      SFX.magic();
+      showBanner(`👑 보스 등장! WAVE ${G.wave} 거대 젤리킹을 막아라!`, 3200);
+    } else {
+      SFX.place();
+      showBanner(`🌊 WAVE ${G.wave}${G.endless ? " (무한)" : ` / ${G.maxWaves}`} 출발!`, 2000);
+    }
+
+    if (G.tutStep === 2) {
+      setCoach(
+        3,
+        "ttungryong",
+        "🧡 뚱룡이 팁!",
+        "잘했어! 세운 형제를 한 번 더 누르면 ★레벨업 되고, 위험할 땐 아래 '🌟 별똥별'이나 '💤 쿨쿨 마법'을 눌러봐!"
+      );
+    }
+  }
+
+  function spawnMonster(typeKey) {
+    const base = MONSTER_TYPES[typeKey] || MONSTER_TYPES.purple;
+    const scale = 1 + (G.wave - 1) * 0.16;
+    const hp = Math.round(base.hp * G.cfg.hpMult * scale);
+    const reward = Math.max(8, Math.round(base.reward * G.cfg.rewardMult));
+    const startPt = pointOnPath(0);
+    G.monsters.push({
+      uid: G.nextId++,
       typeKey,
       ...base,
       hp,
       maxHp: hp,
-      atk,
-      speed: base.speed * st.cfg.enemySpdMult,
-      atkTimer: 0,
+      speed: base.speed * G.cfg.spdMult,
+      reward,
+      pathDist: 0,
+      x: startPt.x,
+      y: startPt.y,
+      dirX: 1,
       slowTimer: 0,
       sleepTimer: 0,
-      dead: false,
-      x: ENEMY_CASTLE.x - 52,
-      y: LANE_Y + rand(-95, 95),
+      hitFlash: 0,
       animPhase: rand(0, 6),
+      dead: false,
     });
   }
 
-  // ==================== Build / Upgrade Popover ====================
-  function openBuildPopover(pad) {
-    activeBuildPadId = pad.id;
-    const pop = $("buildPopover");
-    const opts = $("bpOptions");
-    const title = $("bpTitle");
-    if (!pop || !opts || !title) return;
-    opts.innerHTML = "";
+  // ==================== Particles & Floaters ====================
+  function burstParticles(x, y, color, count = 10, shapes = ["circle", "star"]) {
+    for (let i = 0; i < count; i++) {
+      const ang = rand(0, Math.PI * 2);
+      const spd = rand(45, 165);
+      G.particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - rand(10, 45),
+        r: rand(4, 9),
+        color: Array.isArray(color) ? color[i % color.length] : color,
+        shape: shapes[i % shapes.length],
+        life: rand(0.35, 0.7),
+        maxLife: 0.7,
+      });
+    }
+  }
 
-    if (!pad.type) {
-      title.textContent = `🏗️ ${pad.label} — 건물 선택`;
-      Object.entries(TOWER_DEFS).forEach(([key, def]) => {
+  function addFloat(x, y, text, color = "#fef08a", size = 18) {
+    G.floatTexts.push({ x, y, text, color, size, life: 0.95, maxLife: 0.95 });
+  }
+
+  // ==================== Damage & Specials ====================
+  function hurtMonster(m, dmg, color = "#ffffff") {
+    if (m.dead) return;
+    m.hp -= dmg;
+    m.hitFlash = 0.14;
+    if (m.hp <= 0) {
+      m.dead = true;
+      G.gold += m.reward;
+      G.kills += 1;
+      G.score += m.isBoss ? 500 : 50;
+      SFX.coin();
+      burstParticles(m.x, m.y, [m.body, "#fde047", "#ffffff"], m.isBoss ? 26 : 12);
+      addFloat(m.x, m.y - m.radius - 6, `+${m.reward}🪙`, "#fde047", m.isBoss ? 22 : 16);
+    } else {
+      burstParticles(m.x, m.y, color, 3, ["circle"]);
+    }
+  }
+
+  function castStarShower() {
+    if (!G || G.ended || G.paused || G.cdStar > 0) return;
+    if (!G.monsters.length) {
+      showBanner("✨ 몬스터가 나왔을 때 쓰면 한 방에 팡팡 터져요!", 1800);
+      return;
+    }
+    G.cdStar = 16;
+    SFX.magic();
+    const dmg = Math.round(75 + G.wave * 18);
+    G.monsters.forEach((m) => {
+      G.beams.push({ x1: m.x - 50, y1: Math.max(10, m.y - 260), x2: m.x, y2: m.y, color: "#38bdf8", width: 12, life: 0.45, maxLife: 0.45 });
+      burstParticles(m.x, m.y, ["#38bdf8", "#fde047", "#fb7185"], 12);
+      hurtMonster(m, dmg, "#38bdf8");
+    });
+    showBanner("🌟 4형제 합동 별똥별 소나기!! 팡팡!", 1800);
+    if (G.tutStep === 3) setCoach(0, "kkoryong", "", "");
+  }
+
+  function castGlobalSleep() {
+    if (!G || G.ended || G.paused || G.cdSleep > 0) return;
+    if (!G.monsters.length) {
+      showBanner("💤 몬스터가 나왔을 때 쓰면 다 같이 쿨쿨 자요!", 1800);
+      return;
+    }
+    G.cdSleep = 18;
+    SFX.bubble();
+    G.monsters.forEach((m) => {
+      m.sleepTimer = m.isBoss ? 2.8 : 4.6;
+      m.slowTimer = 6.5;
+      burstParticles(m.x, m.y, ["#c4b5fd", "#fbcfe8", "#bae6fd"], 10, ["circle"]);
+      addFloat(m.x, m.y - m.radius - 10, "💤 쿨쿨!", "#e9d5ff", 16);
+    });
+    showBanner("💤 나룡이 전체 꿈나라 마법! 젤리들이 쿨쿨~", 1800);
+    if (G.tutStep === 3) setCoach(0, "naryong", "", "");
+  }
+
+  // ==================== Tower Picker Popover ====================
+  function openTowerPicker(pad) {
+    G.selectedPadId = pad.id;
+    const pop = $("towerPicker");
+    const grid = $("tpGrid");
+    const title = $("tpTitle");
+    grid.innerHTML = "";
+
+    if (!pad.tower) {
+      title.textContent = "🌸 어느 꼬룡이 형제를 세울까요?";
+      Object.values(BROTHER_TOWERS).forEach((def) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "bp-opt-btn";
+        b.className = "tp-btn";
         b.disabled = G.gold < def.cost;
-        b.innerHTML = `<strong>${def.name}</strong><small>${def.desc}</small><span class="bp-price">🪙 ${def.cost}G</span>`;
+        b.innerHTML = `
+          <img src="${def.imgSrc}" alt="${def.name}" />
+          <div class="tp-btn-info">
+            <strong>${def.name} · ${def.title}</strong>
+            <small>${def.desc}</small>
+            <span class="tp-cost">🪙 ${def.cost} 코인</span>
+          </div>
+        `;
         b.addEventListener("click", () => {
           if (G.gold < def.cost) return;
           G.gold -= def.cost;
-          pad.type = key;
-          pad.lv = 1;
-          pad.cdTimer = 0;
-          SFX.gold();
-          addRingEffect(G, pad.x, pad.y, 70, def.color, 0.45);
-          addFloatText(G, pad.x, pad.y - 34, `${def.name} 건설!`, "#fde047", 15);
-          closeBuildPopover();
+          pad.tower = { id: def.id, lv: 1, cdTimer: 0, recoil: 0, facing: 1 };
+          SFX.place();
+          burstParticles(pad.x, pad.y, [def.color, "#fde047", "#ffffff"], 16);
+          addFloat(pad.x, pad.y - 45, `${def.name} 출동!`, "#ffffff", 18);
+          closeTowerPicker();
+          if (G.tutStep === 1) {
+            setCoach(
+              2,
+              "gwiryeong",
+              "🩷 귀룡이 가이드",
+              "우와 멋지다!! 🎉 코인이 남으면 하나 더 세우거나, 오른쪽 아래 초록색 '▶ 웨이브 1 시작!' 버튼을 눌러봐!"
+            );
+          }
         });
-        opts.appendChild(b);
+        grid.appendChild(b);
       });
     } else {
-      const def = TOWER_DEFS[pad.type];
-      title.textContent = `🏰 ${def.name} Lv.${pad.lv}`;
-      if (pad.lv < 3) {
-        const upCost = Math.round(def.cost * (pad.lv === 1 ? 0.9 : 1.35));
+      const t = pad.tower;
+      const def = BROTHER_TOWERS[t.id];
+      const stars = "⭐".repeat(t.lv);
+      title.textContent = `${def.name} ${stars} (Lv.${t.lv})`;
+
+      if (t.lv < 3) {
+        const upCost = Math.round(def.cost * (t.lv === 1 ? 0.9 : 1.4));
         const upBtn = document.createElement("button");
         upBtn.type = "button";
-        upBtn.className = "bp-opt-btn";
+        upBtn.className = "tp-btn";
         upBtn.disabled = G.gold < upCost;
-        upBtn.innerHTML = `<strong>⬆️ Lv.${pad.lv + 1} 업그레이드</strong><small>공격력·효과 +55% 강화</small><span class="bp-price">🪙 ${upCost}G</span>`;
+        upBtn.innerHTML = `
+          <img src="${def.imgSrc}" alt="${def.name}" />
+          <div class="tp-btn-info">
+            <strong>⬆️ ${t.lv === 2 ? "👑 왕관 진화! (Lv.3)" : "⭐ 레벨업! (Lv.2)"}</strong>
+            <small>공격력 +60% · 사거리 UP!</small>
+            <span class="tp-cost">🪙 ${upCost} 코인</span>
+          </div>
+        `;
         upBtn.addEventListener("click", () => {
           if (G.gold < upCost) return;
           G.gold -= upCost;
-          pad.lv += 1;
-          SFX.levelUp();
-          addRingEffect(G, pad.x, pad.y, 85, "#fde047", 0.5);
-          addFloatText(G, pad.x, pad.y - 38, `⭐ Lv.${pad.lv} 업그레이드!`, "#fde047", 16);
-          closeBuildPopover();
+          t.lv += 1;
+          SFX.magic();
+          burstParticles(pad.x, pad.y, ["#fde047", def.color, "#ffffff"], 20);
+          addFloat(pad.x, pad.y - 52, t.lv === 3 ? "👑 왕관 진화!!" : "⭐ 레벨업!", "#fde047", 20);
+          closeTowerPicker();
+          if (G.tutStep === 3) setCoach(0, "kkoryong", "", "");
         });
-        opts.appendChild(upBtn);
+        grid.appendChild(upBtn);
       } else {
-        const maxInfo = document.createElement("button");
-        maxInfo.type = "button";
-        maxInfo.className = "bp-opt-btn";
-        maxInfo.disabled = true;
-        maxInfo.innerHTML = `<strong>👑 최고 레벨 (MAX)</strong><small>최강 화력 가동 중!</small>`;
-        opts.appendChild(maxInfo);
+        const maxBtn = document.createElement("button");
+        maxBtn.type = "button";
+        maxBtn.className = "tp-btn";
+        maxBtn.disabled = true;
+        maxBtn.innerHTML = `
+          <img src="${def.imgSrc}" alt="${def.name}" />
+          <div class="tp-btn-info">
+            <strong>👑 최강 왕관 단계!</strong>
+            <small>최고 레벨로 마을을 지키는 중</small>
+          </div>
+        `;
+        grid.appendChild(maxBtn);
       }
 
-      const refund = Math.round(def.cost * 0.6 * pad.lv);
+      const refund = Math.round(def.cost * 0.8 * t.lv);
       const sellBtn = document.createElement("button");
       sellBtn.type = "button";
-      sellBtn.className = "bp-opt-btn";
-      sellBtn.innerHTML = `<strong>💰 철거 (환급)</strong><small>다른 타워를 지을 수 있어요</small><span class="bp-price">+${refund}G</span>`;
+      sellBtn.className = "tp-btn";
+      sellBtn.innerHTML = `
+        <div class="tp-btn-info" style="padding:4px 6px;">
+          <strong>🔄 다른 형제로 바꾸기</strong>
+          <small>이 자리를 비우고 코인을 돌려받아요</small>
+          <span class="tp-cost">+${refund}🪙 환급</span>
+        </div>
+      `;
       sellBtn.addEventListener("click", () => {
         G.gold += refund;
-        pad.type = null;
-        pad.lv = 0;
-        SFX.gold();
-        addFloatText(G, pad.x, pad.y - 30, `+${refund}G 환급`, "#fde047", 14);
-        closeBuildPopover();
+        pad.tower = null;
+        SFX.coin();
+        addFloat(pad.x, pad.y - 34, `+${refund}🪙`, "#fde047", 17);
+        closeTowerPicker();
       });
-      opts.appendChild(sellBtn);
+      grid.appendChild(sellBtn);
     }
+
     pop.classList.remove("hidden");
   }
 
-  function closeBuildPopover() {
-    activeBuildPadId = null;
-    if ($("buildPopover")) $("buildPopover").classList.add("hidden");
+  function closeTowerPicker() {
+    if (G) G.selectedPadId = null;
+    if ($("towerPicker")) $("towerPicker").classList.add("hidden");
   }
 
-  // ==================== Simulation Tick ====================
+  // ==================== Simulation Loop ====================
   function stepGame(dt) {
     if (!G || G.paused || G.ended) return;
     const step = Math.min(dt, 0.05) * G.speedMult;
-    G.elapsedSec += step;
+    G.time += step;
+    G.cloudOffset = (G.cloudOffset + step * 14) % (WORLD_W + 260);
 
-    // 1. Passive gold + farm income
-    const farmGps = G.towers.reduce((sum, t) => sum + (t.type === "farm" ? TOWER_DEFS.farm.goldPerSec * t.lv : 0), 0);
-    G.goldAccum += (G.cfg.passiveGold + farmGps) * step;
-    if (G.goldAccum >= 1) {
-      const whole = Math.floor(G.goldAccum);
-      G.gold += whole;
-      G.goldAccum -= whole;
-    }
+    if (G.cdStar > 0) G.cdStar = Math.max(0, G.cdStar - step);
+    if (G.cdSleep > 0) G.cdSleep = Math.max(0, G.cdSleep - step);
 
-    // 2. Wave spawning
-    if (G.spawnQueue.length > 0) {
-      G.spawnTimer -= step;
-      if (G.spawnTimer <= 0) {
-        const nextType = G.spawnQueue.shift();
-        spawnEnemy(G, nextType);
-        G.spawnTimer = nextType === "boss" ? 1.8 : 1.05;
-      }
-    } else {
-      if (!G.endless && G.wave >= G.maxWaves && G.enemies.length === 0) {
-        finishGame(true, `WAVE ${G.maxWaves} 마왕룡 군단을 완벽히 막아냈습니다!`);
-        return;
-      }
-      G.waveCountdown -= step;
-      if (G.waveCountdown <= 0) {
-        startNextWave(G);
-      }
-    }
-
-    // 3. Heroes AI & movement
-    G.heroes.forEach((h) => {
-      if (!h.unlocked) return;
-      h.animPhase += step * 7;
-      if (h.skillTimer > 0) h.skillTimer = Math.max(0, h.skillTimer - step);
-      if (h.hasteTimer > 0) h.hasteTimer = Math.max(0, h.hasteTimer - step);
-      if (!h.alive) {
-        h.respawnTimer -= step;
-        if (h.respawnTimer <= 0) {
-          h.alive = true;
-          h.hp = h.curMaxHp;
-          h.x = ALLY_CASTLE.x + 85;
-          h.y = LANE_Y + rand(-40, 40);
-          addRingEffect(G, h.x, h.y, 70, "#4ade80", 0.5);
-          addFloatText(G, h.x, h.y - 40, `✨ ${h.name} 부활!`, "#86efac", 15);
+    // 1. Spawn queue
+    if (G.waveActive) {
+      if (G.spawnQueue.length > 0) {
+        G.spawnTimer -= step;
+        if (G.spawnTimer <= 0) {
+          const next = G.spawnQueue.shift();
+          spawnMonster(next);
+          G.spawnTimer = next === "boss" ? 1.6 : 0.92;
         }
-        return;
-      }
-      // Subtle passive regen near castle
-      if (dist(h, ALLY_CASTLE) < 220) {
-        h.hp = Math.min(h.curMaxHp, h.hp + 8 * step);
-      }
-      if (h.atkTimer > 0) h.atkTimer -= step;
-
-      // Manual move command overrides auto-walk until arrived
-      if (h.moveTarget) {
-        const d = dist(h, h.moveTarget);
-        if (d > 10) {
-          const ang = Math.atan2(h.moveTarget.y - h.y, h.moveTarget.x - h.x);
-          h.x = clamp(h.x + Math.cos(ang) * h.speed * step, 70, WORLD_W - 70);
-          h.y = clamp(h.y + Math.sin(ang) * h.speed * step, 85, WORLD_H - 75);
-          h.facing = Math.cos(ang) >= 0 ? 1 : -1;
+      } else if (G.monsters.length === 0) {
+        G.waveActive = false;
+        const waveBonus = 25 + G.wave * 6;
+        G.gold += waveBonus;
+        G.score += 120;
+        SFX.coin();
+        if (!G.endless && G.wave >= G.maxWaves) {
+          finishGame(true);
           return;
         }
-        h.moveTarget = null;
+        showBanner(`🎉 WAVE ${G.wave} 클리어! 보너스 +${waveBonus}🪙`, 2200);
       }
+    }
 
-      // Find nearest enemy
-      const target = findNearest(h, G.enemies, 420);
-      if (target) {
-        const d = dist(h, target);
-        h.facing = target.x >= h.x ? 1 : -1;
-        if (d <= h.range + target.radius) {
-          if (h.atkTimer <= 0) {
-            h.atkTimer = h.atkCd / (h.hasteTimer > 0 ? 1.55 : 1);
-            if (h.range > 100) {
-              G.projectiles.push({
-                side: "ally", x: h.x, y: h.y - 10, target, dmg: h.curAtk,
-                speed: 440, color: h.color, radius: 6,
-              });
-              SFX.arrow();
-            } else {
-              damageEnemy(G, target, h.curAtk, "#fef08a");
-              SFX.hit();
-            }
-          }
-        } else {
-          const ang = Math.atan2(target.y - h.y, target.x - h.x);
-          h.x += Math.cos(ang) * h.speed * step;
-          h.y += Math.sin(ang) * h.speed * step;
-        }
-      } else if (G.stance === "attack") {
-        // March toward Enemy Castle
-        const dCastle = dist(h, ENEMY_CASTLE);
-        h.facing = 1;
-        if (dCastle <= h.range + ENEMY_CASTLE.r) {
-          if (h.atkTimer <= 0) {
-            h.atkTimer = h.atkCd / (h.hasteTimer > 0 ? 1.55 : 1);
-            damageEnemyCastle(G, h.curAtk);
-            SFX.hit();
-          }
-        } else {
-          const ang = Math.atan2(ENEMY_CASTLE.y - h.y, ENEMY_CASTLE.x - h.x);
-          h.x += Math.cos(ang) * h.speed * 0.88 * step;
-          h.y += Math.sin(ang) * h.speed * 0.88 * step;
-        }
+    // 2. Move monsters along winding S-curve path
+    for (let i = 0; i < G.monsters.length; i++) {
+      const m = G.monsters[i];
+      if (m.dead) continue;
+      if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - step);
+      if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - step);
+      if (m.sleepTimer > 0) {
+        m.sleepTimer = Math.max(0, m.sleepTimer - step);
+        continue;
       }
-    });
+      m.animPhase += step * 8;
+      const spd = m.speed * (m.slowTimer > 0 ? 0.5 : 1);
+      m.pathDist += spd * step;
+      const pt = pointOnPath(m.pathDist);
+      m.x = pt.x;
+      m.y = pt.y;
+      m.dirX = pt.dirX;
 
-    // 4. Units (Workers + Army)
-    G.units.forEach((u) => {
-      u.animPhase += step * 8;
-      if (u.hasteTimer > 0) u.hasteTimer = Math.max(0, u.hasteTimer - step);
-      if (u.atkTimer > 0) u.atkTimer -= step;
-
-      if (u.kind === "worker") {
-        if (u.workerState === "toMine") {
-          const d = dist(u, GOLD_MINE);
-          if (d <= GOLD_MINE.r + 12) {
-            u.workerState = "mining";
-            u.mineTimer = 1.6;
-          } else {
-            const ang = Math.atan2(GOLD_MINE.y - u.y, GOLD_MINE.x - u.x);
-            u.x += Math.cos(ang) * u.speed * step;
-            u.y += Math.sin(ang) * u.speed * step;
-          }
-        } else if (u.workerState === "mining") {
-          u.mineTimer -= step;
-          if (u.mineTimer <= 0) {
-            u.carrying = true;
-            u.workerState = "toCastle";
-          }
-        } else {
-          const d = dist(u, ALLY_CASTLE);
-          if (d <= ALLY_CASTLE.r + 12) {
-            u.carrying = false;
-            u.workerState = "toMine";
-            G.gold += 14;
-            addFloatText(G, ALLY_CASTLE.x + 25, ALLY_CASTLE.y - 52, "+14G", "#fde047", 13);
-          } else {
-            const ang = Math.atan2(ALLY_CASTLE.y - u.y, ALLY_CASTLE.x - u.x);
-            u.x += Math.cos(ang) * u.speed * step;
-            u.y += Math.sin(ang) * u.speed * step;
-          }
-        }
-        return;
-      }
-
-      // Healer AI
-      if (u.isHealer) {
-        const hurtAlly = findMostHurtAlly(u, G, 280);
-        if (hurtAlly && dist(u, hurtAlly) <= u.range) {
-          if (u.atkTimer <= 0) {
-            u.atkTimer = u.atkCd;
-            const maxH = hurtAlly.isHero ? hurtAlly.curMaxHp : hurtAlly.maxHp;
-            hurtAlly.hp = Math.min(maxH, hurtAlly.hp + u.atk);
-            addRingEffect(G, hurtAlly.x, hurtAlly.y, 34, "#4ade80", 0.35);
-            addFloatText(G, hurtAlly.x, hurtAlly.y - 26, `+${u.atk}`, "#86efac", 13);
-          }
+      if (m.pathDist >= TOTAL_PATH_LEN - 8) {
+        m.dead = true;
+        const dmgLives = m.isBoss ? 3 : 1;
+        G.lives = Math.max(0, G.lives - dmgLives);
+        SFX.hurt();
+        addFloat(m.x, m.y - 36, `💔 -${dmgLives}`, "#fb7185", 22);
+        if (G.lives <= 0) {
+          finishGame(false);
           return;
         }
-        const leader = G.heroes.find((h) => h.alive) || { x: ALLY_CASTLE.x + 260, y: LANE_Y };
-        const goalX = clamp(leader.x - 75, 180, ENEMY_CASTLE.x - 160);
-        const d = Math.hypot(goalX - u.x, leader.y - u.y);
-        if (d > 26) {
-          const ang = Math.atan2(leader.y - u.y, goalX - u.x);
-          u.x += Math.cos(ang) * u.speed * step;
-          u.y += Math.sin(ang) * u.speed * step;
-        }
-        return;
       }
+    }
 
-      // Combat unit AI (Knight / Archer)
-      const target = findNearest(u, G.enemies, 360);
-      if (target) {
-        const d = dist(u, target);
-        u.facing = target.x >= u.x ? 1 : -1;
-        if (d <= u.range + target.radius) {
-          if (u.atkTimer <= 0) {
-            u.atkTimer = u.atkCd / (u.hasteTimer > 0 ? 1.45 : 1);
-            if (u.range > 90) {
-              G.projectiles.push({
-                side: "ally", x: u.x, y: u.y - 6, target, dmg: u.atk, speed: 420, color: u.color, radius: 5,
-              });
-            } else {
-              damageEnemy(G, target, u.atk, "#e2e8f0");
-            }
-          }
-        } else {
-          const ang = Math.atan2(target.y - u.y, target.x - u.x);
-          u.x += Math.cos(ang) * u.speed * step;
-          u.y += Math.sin(ang) * u.speed * step;
-        }
-      } else {
-        const dest = G.stance === "attack" ? ENEMY_CASTLE : { x: 460, y: LANE_Y + ((u.uid % 5) - 2) * 35 };
-        const dDest = dist(u, dest);
-        if (G.stance === "attack" && dDest <= u.range + ENEMY_CASTLE.r) {
-          if (u.atkTimer <= 0) {
-            u.atkTimer = u.atkCd;
-            damageEnemyCastle(G, u.atk);
-          }
-        } else if (dDest > 24) {
-          const ang = Math.atan2(dest.y - u.y, dest.x - u.x);
-          u.x += Math.cos(ang) * u.speed * step;
-          u.y += Math.sin(ang) * u.speed * step;
-        }
-      }
-    });
-
-    // 5. Towers firing
-    G.towers.forEach((t) => {
-      if (!t.type || t.type === "farm") return;
-      const def = TOWER_DEFS[t.type];
+    // 3. Kkoryong Brother Towers attacking!
+    G.pads.forEach((pad) => {
+      const t = pad.tower;
+      if (!t) return;
+      if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - step * 4);
       if (t.cdTimer > 0) t.cdTimer -= step;
       if (t.cdTimer > 0) return;
-      const target = findNearest(t, G.enemies, def.range + (t.lv - 1) * 20);
-      if (!target) return;
-      t.cdTimer = def.cd / (1 + (t.lv - 1) * 0.14);
-      const dmg = Math.round(def.dmg * (1 + (t.lv - 1) * 0.55));
-      G.projectiles.push({
-        side: "ally",
-        x: t.x,
-        y: t.y - 28,
-        target,
-        dmg,
-        splash: def.splash || 0,
-        slow: def.slow || 0,
-        speed: t.type === "flame" ? 310 : 480,
-        color: def.color,
-        radius: t.type === "flame" ? 9 : 6,
+
+      const def = BROTHER_TOWERS[t.id];
+      const range = def.range + (t.lv - 1) * 24;
+
+      // Check if buffed by nearby Gwiryeong (귀룡이 응원 오라!)
+      let haste = 1.0;
+      G.pads.forEach((other) => {
+        if (other.id !== pad.id && other.tower && other.tower.id === "gwiryeong") {
+          if (dist(pad, other) <= BROTHER_TOWERS.gwiryeong.auraRange) haste = 1.32;
+        }
       });
-      SFX.arrow();
-    });
 
-    // 6. Enemies AI
-    const allyTargets = [
-      ...G.heroes.filter((h) => h.unlocked && h.alive),
-      ...G.units.filter((u) => u.kind !== "worker"),
-    ];
-    G.enemies.forEach((e) => {
-      if (e.dead) return;
-      e.animPhase += step * 7;
-      if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - step);
-      if (e.sleepTimer > 0) {
-        e.sleepTimer = Math.max(0, e.sleepTimer - step);
-        return; // Sleeping!
-      }
-      if (e.atkTimer > 0) e.atkTimer -= step;
-
-      const curSpeed = e.speed * (e.slowTimer > 0 ? 0.55 : 1);
-      const target = findNearest(e, allyTargets, 220);
-      if (target) {
-        const d = dist(e, target);
-        if (d <= e.range + target.radius) {
-          if (e.atkTimer <= 0) {
-            e.atkTimer = e.atkCd;
-            if (e.ranged) {
-              G.projectiles.push({
-                side: "enemy", x: e.x, y: e.y - 6, target, dmg: e.atk, speed: 340, color: "#fb923c", radius: 6,
-              });
-            } else {
-              damageAlly(G, target, e.atk);
-            }
-          }
-        } else {
-          const ang = Math.atan2(target.y - e.y, target.x - e.x);
-          e.x += Math.cos(ang) * curSpeed * step;
-          e.y += Math.sin(ang) * curSpeed * step;
+      // Pick monster furthest along the path inside range!
+      let target = null;
+      let maxProg = -1;
+      G.monsters.forEach((m) => {
+        if (!m.dead && dist(pad, m) <= range && m.pathDist > maxProg) {
+          maxProg = m.pathDist;
+          target = m;
         }
+      });
+      if (!target) return;
+
+      t.facing = target.x >= pad.x ? 1 : -1;
+      t.recoil = 1.0;
+      t.cdTimer = (def.cd / (1 + (t.lv - 1) * 0.14)) / haste;
+      const dmg = Math.round(def.dmg * (1 + (t.lv - 1) * 0.6));
+
+      if (def.projKind === "beam") {
+        // Instant prism flower laser from Gwiryeong!
+        G.beams.push({ x1: pad.x, y1: pad.y - 18, x2: target.x, y2: target.y, color: "#f472b6", width: 8 + t.lv * 2, life: 0.24, maxLife: 0.24 });
+        hurtMonster(target, dmg, "#f472b6");
+        SFX.pop();
       } else {
-        const dCastle = dist(e, ALLY_CASTLE);
-        if (dCastle <= e.range + ALLY_CASTLE.r) {
-          if (e.atkTimer <= 0) {
-            e.atkTimer = e.atkCd;
-            damageAllyCastle(G, e.atk);
-            SFX.hit();
-          }
-        } else {
-          const ang = Math.atan2(ALLY_CASTLE.y - e.y, ALLY_CASTLE.x - e.x);
-          e.x += Math.cos(ang) * curSpeed * step;
-          e.y += Math.sin(ang) * curSpeed * step;
-        }
+        G.projectiles.push({
+          kind: def.projKind,
+          x: pad.x,
+          y: pad.y - 20,
+          target,
+          dmg,
+          splash: def.splash ? def.splash + (t.lv - 1) * 14 : 0,
+          slowDur: def.slowDur || 0,
+          sleepChance: def.sleepChance ? def.sleepChance + (t.lv - 1) * 0.08 : 0,
+          speed: def.projKind === "donut" ? 360 : def.projKind === "bubble" ? 320 : 540,
+          color: def.color,
+          rot: 0,
+        });
+        if (def.projKind === "bubble") SFX.bubble();
+        else SFX.shoot();
       }
     });
 
-    // 7. Projectiles
+    // 4. Projectiles
     for (let i = G.projectiles.length - 1; i >= 0; i--) {
       const pr = G.projectiles[i];
-      if (!pr.target || pr.target.dead || (pr.target.isHero && !pr.target.alive)) {
+      pr.rot += step * 9;
+      if (!pr.target || pr.target.dead) {
         G.projectiles.splice(i, 1);
         continue;
       }
       const d = dist(pr, pr.target);
-      if (d <= pr.speed * step + 12) {
-        if (pr.side === "ally") {
-          if (pr.splash) {
-            SFX.boom();
-            addRingEffect(G, pr.target.x, pr.target.y, pr.splash, "#f97316", 0.35);
-            G.enemies.forEach((e) => {
-              if (dist(pr.target, e) <= pr.splash) damageEnemy(G, e, pr.dmg, "#fdba74");
-            });
-          } else {
-            if (pr.slow) pr.target.slowTimer = Math.max(pr.target.slowTimer || 0, pr.slow);
-            damageEnemy(G, pr.target, pr.dmg, pr.color);
-          }
+      if (d <= pr.speed * step + 14) {
+        if (pr.splash) {
+          SFX.donut();
+          burstParticles(pr.target.x, pr.target.y, ["#fb7185", "#fde047", "#fdba74"], 14);
+          G.monsters.forEach((m) => {
+            if (!m.dead && dist(pr.target, m) <= pr.splash) hurtMonster(m, pr.dmg, "#fb923c");
+          });
         } else {
-          damageAlly(G, pr.target, pr.dmg);
+          if (pr.slowDur) pr.target.slowTimer = Math.max(pr.target.slowTimer, pr.slowDur);
+          if (pr.sleepChance && Math.random() < pr.sleepChance) {
+            pr.target.sleepTimer = Math.max(pr.target.sleepTimer, pr.target.isBoss ? 1.2 : 2.5);
+            addFloat(pr.target.x, pr.target.y - 28, "💤", "#c4b5fd", 16);
+          }
+          hurtMonster(pr.target, pr.dmg, pr.color);
         }
         G.projectiles.splice(i, 1);
       } else {
@@ -1026,569 +719,649 @@
       }
     }
 
-    // Cleanup dead units & enemies
-    G.enemies = G.enemies.filter((e) => !e.dead);
-    G.units = G.units.filter((u) => u.hp > 0);
+    G.monsters = G.monsters.filter((m) => !m.dead);
 
-    // 8. Visual FX & Floating Texts
-    for (let i = G.effects.length - 1; i >= 0; i--) {
-      G.effects[i].life -= step;
-      if (G.effects[i].life <= 0) G.effects.splice(i, 1);
+    // 5. Particles, Beams, Floating texts
+    for (let i = G.particles.length - 1; i >= 0; i--) {
+      const pt = G.particles[i];
+      pt.life -= step;
+      pt.x += pt.vx * step;
+      pt.y += pt.vy * step;
+      pt.vy += 220 * step;
+      if (pt.life <= 0) G.particles.splice(i, 1);
+    }
+    for (let i = G.beams.length - 1; i >= 0; i--) {
+      G.beams[i].life -= step;
+      if (G.beams[i].life <= 0) G.beams.splice(i, 1);
     }
     for (let i = G.floatTexts.length - 1; i >= 0; i--) {
-      const ft = G.floatTexts[i];
-      ft.life -= step;
-      ft.y -= 28 * step;
-      if (ft.life <= 0) G.floatTexts.splice(i, 1);
+      const f = G.floatTexts[i];
+      f.life -= step;
+      f.y -= 32 * step;
+      if (f.life <= 0) G.floatTexts.splice(i, 1);
     }
   }
 
-  function damageAlly(st, ally, dmg) {
-    ally.hp -= dmg;
-    if (ally.hp <= 0) {
-      if (ally.isHero) {
-        ally.alive = false;
-        ally.hp = 0;
-        ally.respawnTimer = 8.0;
-        addFloatText(st, ally.x, ally.y - 36, `💫 ${ally.name} 8초 후 부활!`, "#fda4af", 15);
-      } else {
-        ally.hp = 0;
-      }
-    }
-  }
-
-  function findNearest(from, list, maxRange) {
-    let best = null;
-    let bestD = maxRange;
-    for (let i = 0; i < list.length; i++) {
-      const it = list[i];
-      if (it.dead || (it.isHero && !it.alive)) continue;
-      const d = dist(from, it);
-      if (d < bestD) {
-        bestD = d;
-        best = it;
-      }
-    }
-    return best;
-  }
-
-  function findMostHurtAlly(from, st, maxRange) {
-    const pool = [...st.heroes.filter((h) => h.unlocked && h.alive), ...st.units.filter((u) => u.kind !== "worker")];
-    let best = null;
-    let lowestRatio = 0.96;
-    pool.forEach((a) => {
-      const maxH = a.isHero ? a.curMaxHp : a.maxHp;
-      const ratio = a.hp / maxH;
-      if (ratio < lowestRatio && dist(from, a) <= maxRange) {
-        lowestRatio = ratio;
-        best = a;
-      }
-    });
-    return best;
-  }
-
-  function finishGame(victory, desc) {
+  function finishGame(victory) {
     G.ended = true;
-    saveBestRecord(G.wave, G.kills, G.diffKey);
-    $("resEmoji").textContent = victory ? "🏆" : "🛡️";
-    $("resTitle").textContent = victory ? "승리! 꼬룡이 왕국 수호 성공!" : "아쉬운 패배! 다시 도전해요!";
-    $("resDesc").textContent = desc;
+    saveBest(G.wave, G.score, G.diffKey);
+    const ratio = G.lives / Math.max(1, G.maxLives);
+    const stars = !victory ? "💪" : ratio >= 0.8 ? "⭐⭐⭐" : ratio >= 0.45 ? "⭐⭐" : "⭐";
+    if (victory) SFX.victory();
+    $("resStars").textContent = stars;
+    $("resTitle").textContent = victory ? "대성공! 꼬룡이 마을을 지켜냈어요!" : "아쉬워요! 한 번 더 도전해 볼까요?";
+    $("resDesc").textContent = victory
+      ? "꼬룡이·뚱룡이·귀룡이·나룡이가 신나게 박수쳐요! 🎉"
+      : "나룡이(느리게)와 뚱룡이(도넛 폭탄)를 같이 세우면 훨씬 쉬워요!";
     $("resStats").innerHTML = `
       <div class="rs-box"><span>도달 웨이브</span><strong>WAVE ${G.wave}</strong></div>
-      <div class="rs-box"><span>처치한 적</span><strong>${G.kills}마리</strong></div>
-      <div class="rs-box"><span>플레이 시간</span><strong>${Math.floor(G.elapsedSec)}초</strong></div>
+      <div class="rs-box"><span>잡은 젤리</span><strong>${G.kills}마리</strong></div>
+      <div class="rs-box"><span>총 점수</span><strong>${G.score.toLocaleString()}</strong></div>
     `;
-    const canEndless = victory && !G.endless && G.enemyCastleHp > 0;
-    $("btnContinueEndless").classList.toggle("hidden", !canEndless);
+    $("btnContinueEndless").classList.toggle("hidden", !(victory && !G.endless));
     $("resultModal").classList.remove("hidden");
   }
 
-  // ==================== Canvas Rendering ====================
+  // ==================== Sunny Storybook Canvas Renderer ====================
   function resizeCanvas() {
     if (!canvas) return;
-    const stage = $("battleStage");
-    const rect = stage.getBoundingClientRect();
+    const rect = $("stageWrap").getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.max(320, Math.floor(rect.width * dpr));
     canvas.height = Math.max(240, Math.floor(rect.height * dpr));
   }
 
-  function getWorldTransform() {
+  function getTransform() {
     const sx = canvas.width / WORLD_W;
     const sy = canvas.height / WORLD_H;
     const scale = Math.min(sx, sy);
-    const ox = (canvas.width - WORLD_W * scale) / 2;
-    const oy = (canvas.height - WORLD_H * scale) / 2;
-    return { scale, ox, oy };
+    return {
+      scale,
+      ox: (canvas.width - WORLD_W * scale) / 2,
+      oy: (canvas.height - WORLD_H * scale) / 2,
+    };
   }
 
-  function screenToWorld(clientX, clientY) {
+  function screenToWorld(cx, cy) {
     const rect = canvas.getBoundingClientRect();
     const dpr = canvas.width / rect.width;
-    const cx = (clientX - rect.left) * dpr;
-    const cy = (clientY - rect.top) * dpr;
-    const { scale, ox, oy } = getWorldTransform();
-    return { x: (cx - ox) / scale, y: (cy - oy) / scale };
+    const px = (cx - rect.left) * dpr;
+    const py = (cy - rect.top) * dpr;
+    const { scale, ox, oy } = getTransform();
+    return { x: (px - ox) / scale, y: (py - oy) / scale };
   }
 
   function renderFrame() {
     if (!G || !ctx) return;
-    const { scale, ox, oy } = getWorldTransform();
+    const { scale, ox, oy } = getTransform();
 
-    // Backdrop fill
-    ctx.fillStyle = "#0f3d23";
+    ctx.fillStyle = "#65c452";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.save();
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
+    ctx.beginPath();
+    ctx.rect(0, 0, WORLD_W, WORLD_H);
+    ctx.clip();
 
-    // 1. Lush Emerald Fantasy Battlefield
-    const bgGrad = ctx.createLinearGradient(0, 0, WORLD_W, 0);
-    bgGrad.addColorStop(0, "#166534");
-    bgGrad.addColorStop(0.55, "#15803d");
-    bgGrad.addColorStop(1, "#3f2e2b");
-    ctx.fillStyle = bgGrad;
+    // 1. Bright Sunlit Meadow Gradient
+    const grassGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+    grassGrad.addColorStop(0, "#86efac");
+    grassGrad.addColorStop(0.3, "#65c452");
+    grassGrad.addColorStop(1, "#4ade80");
+    ctx.fillStyle = grassGrad;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-    // Decorative grass tufts & subtle Warcraft grid tiles
-    ctx.fillStyle = "rgba(255,255,255,0.035)";
-    for (let x = 0; x < WORLD_W; x += 80) {
-      for (let y = 0; y < WORLD_H; y += 80) {
-        if (((x + y) / 80) % 2 === 0) ctx.fillRect(x, y, 80, 80);
+    // Soft sunlit rolling hills patches
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.beginPath(); ctx.ellipse(240, 120, 220, 80, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(980, 560, 260, 90, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Sparkling Turquoise Brook running diagonally under bridge
+    ctx.save();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 46;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(645, -20);
+    ctx.quadraticCurveTo(695, 340, 620, WORLD_H + 20);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 8;
+    ctx.setLineDash([24, 28]);
+    ctx.lineDashOffset = -G.time * 28;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 2. Winding Fairytale Cream Pebble Road
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    // Road shadow / border
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 76;
+    tracePath(ctx);
+    ctx.stroke();
+    // Main creamy warm path
+    ctx.strokeStyle = "#fef3c7";
+    ctx.lineWidth = 64;
+    tracePath(ctx);
+    ctx.stroke();
+    // Stepping stones dashed center
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.28)";
+    ctx.lineWidth = 10;
+    ctx.setLineDash([12, 26]);
+    tracePath(ctx);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Cute Wooden Bridge over the brook on bottom straight
+    ctx.save();
+    ctx.fillStyle = "#b45309";
+    ctx.strokeStyle = "#78350f";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(606, 488, 72, 84, 8);
+    ctx.fill();
+    ctx.stroke();
+    for (let bx = 618; bx < 672; bx += 14) {
+      ctx.beginPath(); ctx.moveTo(bx, 490); ctx.lineTo(bx, 570); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. Cute Trees & Daisies
+    FLOWERS.forEach((f) => drawDaisy(f.x, f.y, f.c));
+    TREES.forEach((tr) => drawCartoonTree(tr.x, tr.y, tr.s, Math.sin(G.time * 2 + tr.x) * 2));
+
+    // Entry Portal (Top Left)
+    drawMonsterCave(PATH_POINTS[0].x, PATH_POINTS[0].y);
+    // Pastel Dragon Star Castle (Bottom Right)
+    drawFairytaleCastle(PATH_POINTS[PATH_POINTS.length - 1].x, PATH_POINTS[PATH_POINTS.length - 1].y + 18);
+
+    // 4. Range Preview for Selected Pad
+    if (G.selectedPadId !== null) {
+      const selPad = G.pads.find((p) => p.id === G.selectedPadId);
+      if (selPad) {
+        const r = selPad.tower
+          ? BROTHER_TOWERS[selPad.tower.id].range + (selPad.tower.lv - 1) * 24
+          : 215;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(selPad.x, selPad.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
     }
 
-    // Golden Dirt Battle Road
-    ctx.fillStyle = "#b48a54";
-    ctx.beginPath();
-    ctx.roundRect(70, LANE_Y - 72, WORLD_W - 140, 144, 48);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(253, 224, 71, 0.25)";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // Road center stones
-    ctx.fillStyle = "rgba(255, 248, 220, 0.18)";
-    for (let rx = 200; rx < WORLD_W - 200; rx += 95) {
-      ctx.beginPath();
-      ctx.ellipse(rx, LANE_Y, 22, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 2. Gold Donut Mine
-    ctx.save();
-    ctx.fillStyle = "#78350f";
-    ctx.beginPath();
-    ctx.arc(GOLD_MINE.x, GOLD_MINE.y, GOLD_MINE.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#facc15";
-    ctx.stroke();
-    ctx.font = "34px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("⛏️", GOLD_MINE.x - 10, GOLD_MINE.y - 4);
-    ctx.fillText("🪙", GOLD_MINE.x + 14, GOLD_MINE.y + 8);
-    ctx.font = "bold 14px sans-serif";
-    ctx.fillStyle = "#fef08a";
-    ctx.fillText("황금 도넛 광산", GOLD_MINE.x, GOLD_MINE.y + 56);
-    ctx.restore();
-
-    // 3. Build Pads & Towers
-    G.towers.forEach((t) => {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, 38, 0, Math.PI * 2);
-      if (!t.type) {
-        ctx.fillStyle = "rgba(16, 185, 129, 0.26)";
+    // 5. 8 Flower Pads & Official Kkoryong Brother Towers!
+    G.pads.forEach((pad) => {
+      const isTutHighlight = G.tutStep === 1 && pad.id === 0 && !pad.tower;
+      if (!pad.tower) {
+        const pulse = 1 + Math.sin(G.time * 5 + pad.id) * 0.06;
+        ctx.save();
+        ctx.translate(pad.x, pad.y);
+        ctx.scale(pulse, pulse);
+        ctx.beginPath();
+        ctx.arc(0, 0, 35, 0, Math.PI * 2);
+        ctx.fillStyle = isTutHighlight ? "rgba(254, 240, 138, 0.88)" : "rgba(255, 255, 255, 0.72)";
         ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.setLineDash([7, 5]);
-        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = isTutHighlight ? 5 : 3.5;
+        ctx.strokeStyle = isTutHighlight ? "#f59e0b" : "#16a34a";
         ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.font = "bold 22px sans-serif";
-        ctx.fillStyle = "#fef08a";
+        ctx.font = "900 28px sans-serif";
+        ctx.fillStyle = isTutHighlight ? "#d97706" : "#15803d";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("➕", t.x, t.y - 4);
-        ctx.font = "bold 12px sans-serif";
-        ctx.fillText("타워 건설", t.x, t.y + 20);
+        ctx.fillText("+", 0, 1);
+        ctx.restore();
+
+        // Tutorial bouncing pointer finger on Pad #0!
+        if (isTutHighlight) {
+          const fingerY = pad.y - 52 + Math.sin(G.time * 7) * 7;
+          ctx.save();
+          ctx.font = "900 32px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("👇", pad.x, fingerY);
+          ctx.font = "900 15px sans-serif";
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 4;
+          ctx.strokeText("여기를 눌러요!", pad.x, fingerY - 26);
+          ctx.fillText("여기를 눌러요!", pad.x, fingerY - 26);
+          ctx.restore();
+        }
       } else {
-        const def = TOWER_DEFS[t.type];
-        ctx.fillStyle = "#1e293b";
+        const t = pad.tower;
+        const def = BROTHER_TOWERS[t.id];
+        const bob = Math.sin(G.time * 4.5 + pad.id) * 3 - t.recoil * 7;
+
+        // Cute pastel pedestal + Gwiryeong aura ring
+        if (t.id === "gwiryeong") {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pad.x, pad.y, 46 + Math.sin(G.time * 4) * 3, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(244, 114, 182, 0.45)";
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(pad.x, pad.y + 24, 34, 13, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(pad.x, pad.y + 8, 34, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
         ctx.fill();
         ctx.lineWidth = 4;
         ctx.strokeStyle = def.color;
         ctx.stroke();
-        ctx.font = "30px sans-serif";
+
+        // Draw REAL Official Master Character Sprite!
+        const img = sprites[t.id];
+        ctx.save();
+        ctx.translate(pad.x, pad.y - 6 + bob);
+        if (t.facing < 0) ctx.scale(-1, 1);
+        if (img && img.complete && img.naturalWidth > 0) {
+          const sz = 78 + (t.lv - 1) * 6;
+          ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+        }
+        ctx.restore();
+
+        // Level stars / Lv.3 Golden Crown!
+        ctx.font = "900 15px sans-serif";
         ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(def.name.split(" ")[0], t.x, t.y - 4);
-        ctx.font = "bold 12px sans-serif";
-        ctx.fillStyle = "#fde047";
-        ctx.fillText(`Lv.${t.lv}`, t.x, t.y + 24);
+        if (t.lv === 3) {
+          ctx.fillText("👑", pad.x, pad.y - 46 + bob);
+        }
+        ctx.fillStyle = "#f59e0b";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        const stTxt = "★".repeat(t.lv);
+        ctx.strokeText(stTxt, pad.x, pad.y + 48);
+        ctx.fillText(stTxt, pad.x, pad.y + 48);
+        ctx.restore();
       }
-      ctx.restore();
     });
 
-    // 4. Castles (Ally Left & Dark Enemy Right)
-    drawCastle(ALLY_CASTLE.x, ALLY_CASTLE.y, "🏰", "꼬룡이 성채", "#38bdf8", G.allyCastleHp, G.allyCastleMaxHp);
-    drawCastle(ENEMY_CASTLE.x, ENEMY_CASTLE.y, "🏯", "어둠의 성채", "#ef4444", G.enemyCastleHp, G.enemyCastleMaxHp);
+    // 6. Hand-Drawn Cute Cartoon Jelly Monsters!
+    G.monsters.forEach((m) => drawCuteMonster(m));
 
-    // 5. Effects (Underlay rings & beams)
-    G.effects.forEach((fx) => {
-      const a = clamp(fx.life / fx.maxLife, 0, 1);
+    // 7. Beams (Gwiryeong Flower Laser & Star Shower)
+    G.beams.forEach((b) => {
+      const a = clamp(b.life / b.maxLife, 0, 1);
       ctx.save();
       ctx.globalAlpha = a;
-      if (fx.kind === "ring") {
-        const curR = fx.maxR * (1 - a * 0.65);
-        ctx.beginPath();
-        ctx.arc(fx.x, fx.y, curR, 0, Math.PI * 2);
-        ctx.strokeStyle = fx.color;
-        ctx.lineWidth = 5;
-        ctx.stroke();
-        ctx.fillStyle = fx.color;
-        ctx.globalAlpha = a * 0.16;
-        ctx.fill();
-      } else if (fx.kind === "beam") {
-        ctx.beginPath();
-        ctx.moveTo(fx.x1, fx.y1);
-        ctx.lineTo(fx.x2, fx.y2);
-        ctx.strokeStyle = fx.color;
-        ctx.lineWidth = fx.width * a + 4;
-        ctx.lineCap = "round";
-        ctx.stroke();
-      }
-      ctx.restore();
-    });
-
-    // 6. Units (Workers + Knights/Archers/Healers)
-    G.units.forEach((u) => {
-      const bob = Math.sin(u.animPhase) * 3;
-      drawShadow(u.x, u.y + 16, 15);
-      ctx.save();
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.width * a + 2;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.arc(u.x, u.y + bob, u.radius, 0, Math.PI * 2);
-      ctx.fillStyle = "#0f172a";
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = u.hasteTimer > 0 ? "#f0abfc" : u.color;
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
-      ctx.font = "20px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(u.emoji, u.x, u.y + bob + 1);
-      if (u.carrying) {
-        ctx.font = "14px sans-serif";
-        ctx.fillText("🪙", u.x + 14, u.y + bob - 14);
-      }
-      drawHpBar(u.x, u.y - 26, 32, u.hp, u.maxHp, "#4ade80");
-      ctx.restore();
-    });
-
-    // 7. Official 4 Kkoryong Brother Heroes (REAL cutout.png Sprites!)
-    G.heroes.forEach((h) => {
-      if (!h.unlocked || !h.alive) return;
-      const bob = Math.sin(h.animPhase) * 4;
-      const isSel = G.selectedHeroId === "all" || G.selectedHeroId === h.id;
-      drawShadow(h.x, h.y + 26, 26);
-
-      // Warcraft Selection Ring
-      if (isSel) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.ellipse(h.x, h.y + 25, 31, 12, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = "#fde047";
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Haste aura
-      if (h.hasteTimer > 0) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(h.x, h.y + bob, 36, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(232, 121, 249, 0.7)";
-        ctx.lineWidth = 3;
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      const img = heroImages[h.id];
-      ctx.save();
-      ctx.translate(h.x, h.y + bob);
-      if (h.facing < 0) ctx.scale(-1, 1);
-      if (img && img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, -36, -38, 72, 72);
-      } else {
-        ctx.fillStyle = h.color;
-        ctx.beginPath();
-        ctx.arc(0, 0, 26, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Hero HP bar + Level pill
-      drawHpBar(h.x, h.y - 44, 54, h.hp, h.curMaxHp, "#22c55e");
-      ctx.save();
-      ctx.font = "bold 12px sans-serif";
-      ctx.fillStyle = "#fde047";
-      ctx.textAlign = "center";
-      ctx.fillText(`Lv.${h.lv} ${h.name}`, h.x, h.y - 52);
-      ctx.restore();
-    });
-
-    // 8. Enemies
-    G.enemies.forEach((e) => {
-      const bob = e.sleepTimer > 0 ? 0 : Math.sin(e.animPhase) * 3.5;
-      drawShadow(e.x, e.y + e.radius - 2, e.radius * 0.9);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(e.x, e.y + bob, e.radius, 0, Math.PI * 2);
-      ctx.fillStyle = e.slowTimer > 0 ? "#164e63" : "#1f1215";
-      ctx.fill();
-      ctx.lineWidth = e.isBoss ? 5 : 3;
-      ctx.strokeStyle = e.sleepTimer > 0 ? "#facc15" : e.slowTimer > 0 ? "#67e8f9" : e.color;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(2, b.width * a * 0.4);
       ctx.stroke();
-      ctx.font = `${e.isBoss ? 44 : 24}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(e.emoji, e.x, e.y + bob + 2);
-      if (e.sleepTimer > 0) {
-        ctx.font = "bold 16px sans-serif";
-        ctx.fillStyle = "#fde047";
-        ctx.fillText("💤", e.x + e.radius - 4, e.y - e.radius + 4);
-      }
-      drawHpBar(e.x, e.y - e.radius - 10, e.isBoss ? 86 : 38, e.hp, e.maxHp, "#ef4444");
       ctx.restore();
     });
 
-    // 9. Projectiles
+    // 8. Illustrated Projectiles (Star Bolt, Spinning Strawberry Donut, Rainbow Bubble)
     G.projectiles.forEach((pr) => {
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
-      ctx.fillStyle = pr.color;
-      ctx.shadowColor = pr.color;
-      ctx.shadowBlur = 10;
-      ctx.fill();
+      ctx.translate(pr.x, pr.y);
+      ctx.rotate(pr.rot);
+      if (pr.kind === "donut") {
+        // Spinning frosted strawberry donut bomb!
+        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fillStyle = "#f59e0b"; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fillStyle = "#fb7185"; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fillStyle = "#fef3c7"; ctx.fill();
+      } else if (pr.kind === "bubble") {
+        ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(196, 181, 253, 0.55)"; ctx.fill();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+        ctx.beginPath(); ctx.arc(-4, -4, 3, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill();
+      } else {
+        drawStarShape(ctx, 0, 0, 5, 11, 5, "#38bdf8", "#ffffff");
+      }
       ctx.restore();
     });
 
-    // 10. Floating Damage / Gold / Level-Up Texts
-    G.floatTexts.forEach((ft) => {
+    // 9. Juicy Star & Confetti Particles
+    G.particles.forEach((pt) => {
+      const a = clamp(pt.life / pt.maxLife, 0, 1);
       ctx.save();
-      ctx.globalAlpha = clamp(ft.life / ft.maxLife, 0, 1);
-      ctx.font = `900 ${ft.size}px sans-serif`;
+      ctx.globalAlpha = a;
+      if (pt.shape === "star") {
+        drawStarShape(ctx, pt.x, pt.y, 5, pt.r * 1.2, pt.r * 0.5, pt.color, "#ffffff");
+      } else {
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * a, 0, Math.PI * 2);
+        ctx.fillStyle = pt.color; ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    // 10. Fluffy Clouds drifting gently across top
+    drawCloud(((G.cloudOffset + 120) % (WORLD_W + 260)) - 130, 42, 0.9);
+    drawCloud(((G.cloudOffset + 780) % (WORLD_W + 260)) - 130, 54, 1.05);
+
+    // 11. Floating Coins & Pop Texts
+    G.floatTexts.forEach((f) => {
+      const a = clamp(f.life / f.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = `900 ${f.size}px sans-serif`;
       ctx.textAlign = "center";
-      ctx.strokeStyle = "rgba(0,0,0,0.75)";
-      ctx.lineWidth = 3.5;
-      ctx.strokeText(ft.text, ft.x, ft.y);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.72)";
+      ctx.lineWidth = 4;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
       ctx.restore();
     });
 
     ctx.restore();
   }
 
-  function drawShadow(x, y, rx) {
+  function tracePath(c) {
+    c.beginPath();
+    c.moveTo(PATH_POINTS[0].x, PATH_POINTS[0].y);
+    for (let i = 1; i < PATH_POINTS.length; i++) c.lineTo(PATH_POINTS[i].x, PATH_POINTS[i].y);
+  }
+
+  function drawStarShape(c, cx, cy, spikes, outerR, innerR, fill, stroke) {
+    let rot = (Math.PI / 2) * 3;
+    const step = Math.PI / spikes;
+    c.beginPath();
+    c.moveTo(cx, cy - outerR);
+    for (let i = 0; i < spikes; i++) {
+      c.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+      rot += step;
+      c.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+      rot += step;
+    }
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = stroke;
+    c.stroke();
+  }
+
+  function drawDaisy(x, y, col) {
     ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.fillStyle = col;
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * 6, y + Math.sin(a) * 6, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fillStyle = "#f59e0b"; ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCartoonTree(x, y, s, sway) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = "rgba(0,0,0,0.14)";
+    ctx.beginPath(); ctx.ellipse(0, 26, 26, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#92400e";
+    ctx.fillRect(-7, 2, 14, 24);
+    ctx.fillStyle = "#16a34a";
+    ctx.beginPath(); ctx.arc(sway, -10, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#22c55e";
+    ctx.beginPath(); ctx.arc(sway - 8, -16, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath(); ctx.arc(sway + 9, -8, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sway - 10, -4, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCloud(x, y, s) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = "rgba(255,255,255,0.68)";
     ctx.beginPath();
-    ctx.ellipse(x, y, rx, rx * 0.36, 0, 0, Math.PI * 2);
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.arc(24, -6, 28, 0, Math.PI * 2);
+    ctx.arc(52, 0, 22, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  function drawHpBar(x, y, w, hp, maxHp, color) {
-    const ratio = clamp(hp / Math.max(1, maxHp), 0, 1);
-    ctx.fillStyle = "rgba(15,23,42,0.85)";
-    ctx.fillRect(x - w / 2, y, w, 6);
-    ctx.fillStyle = color;
-    ctx.fillRect(x - w / 2, y, w * ratio, 6);
-  }
-
-  function drawCastle(x, y, emoji, label, color, hp, maxHp) {
-    drawShadow(x, y + 54, 54);
+  function drawMonsterCave(x, y) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, 58, 0, Math.PI * 2);
-    ctx.fillStyle = "#1e293b";
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = color;
-    ctx.stroke();
-    ctx.font = "54px sans-serif";
+    ctx.translate(x, y);
+    ctx.fillStyle = "#581c87";
+    ctx.beginPath(); ctx.arc(0, 0, 42, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = "#c084fc"; ctx.stroke();
+    ctx.fillStyle = "#1e1b4b";
+    ctx.beginPath(); ctx.arc(0, 4, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "900 13px sans-serif";
+    ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(emoji, x, y - 4);
-    ctx.font = "bold 14px sans-serif";
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillText(label, x, y + 74);
-    drawHpBar(x, y - 74, 96, hp, maxHp, color);
+    ctx.fillText("젤리 출입구", 0, 56);
     ctx.restore();
   }
 
-  // ==================== HUD Rendering ====================
-  function renderHeroConsole() {
-    const wrap = $("heroConsole");
-    if (!wrap || !G) return;
-    wrap.innerHTML = "";
-    G.heroes.forEach((h) => {
-      const card = document.createElement("div");
-      const isSel = h.unlocked && (G.selectedHeroId === "all" || G.selectedHeroId === h.id);
-      card.className = `hero-card ${isSel ? "selected" : ""} ${!h.unlocked ? "locked" : ""}`;
-      card.dataset.heroId = h.id;
-      const hpPct = h.unlocked ? Math.round((h.hp / Math.max(1, h.curMaxHp)) * 100) : 0;
-      card.innerHTML = `
-        <div class="hc-top">
-          <img class="hc-avatar" src="${h.imgSrc}" alt="${h.name}" />
-          <div class="hc-meta">
-            <div class="hc-name-row">
-              <span>${h.badge} ${h.name}</span>
-              <span class="hc-lv">${h.unlocked ? `Lv.${h.lv}` : `🪙${h.unlockCost}`}</span>
-            </div>
-            <div class="hc-bar-track"><div class="hc-hp-fill" id="hpFill_${h.id}" style="width:${hpPct}%"></div></div>
-          </div>
-        </div>
-        <button type="button" class="hc-skill-btn ${!h.unlocked ? "is-summon" : ""}" id="skillBtn_${h.id}">
-          ${h.unlocked ? `[${h.key}] ${h.skillName}` : `✨ 소환 (${h.unlockCost}G)`}
-        </button>
-      `;
-      card.querySelector(".hc-top").addEventListener("click", () => unlockOrSelectHero(h.id));
-      card.querySelector(".hc-skill-btn").addEventListener("click", () => castHeroSkill(h.id));
-      wrap.appendChild(card);
+  function drawFairytaleCastle(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "rgba(15,23,42,0.18)";
+    ctx.beginPath(); ctx.ellipse(0, 44, 62, 18, 0, 0, Math.PI * 2); ctx.fill();
+    // Main cream walls
+    ctx.fillStyle = "#fffbeb";
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.roundRect(-48, -18, 96, 60, 12); ctx.fill(); ctx.stroke();
+    // Side turrets + pastel blue roofs
+    [-42, 42].forEach((tx) => {
+      ctx.fillStyle = "#fffbeb";
+      ctx.fillRect(tx - 14, -44, 28, 52);
+      ctx.strokeRect(tx - 14, -44, 28, 52);
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.moveTo(tx - 20, -42); ctx.lineTo(tx, -74); ctx.lineTo(tx + 20, -42); ctx.closePath(); ctx.fill(); ctx.stroke();
     });
+    // Pink arch door
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath(); ctx.roundRect(-16, 8, 32, 34, [16, 16, 0, 0]); ctx.fill();
+    ctx.font = "900 14px sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#0284c7";
+    ctx.lineWidth = 4;
+    ctx.textAlign = "center";
+    ctx.strokeText("🏰 꼬룡이 마을 성", 0, 66);
+    ctx.fillText("🏰 꼬룡이 마을 성", 0, 66);
+    ctx.restore();
   }
 
-  function updateHudDom() {
+  function drawCuteMonster(m) {
+    const bounce = m.sleepTimer > 0 ? 0 : Math.abs(Math.sin(m.animPhase)) * 7;
+    const squash = m.sleepTimer > 0 ? 1.06 : 1 + Math.sin(m.animPhase * 2) * 0.06;
+    const r = m.radius;
+
+    ctx.save();
+    // Shadow
+    ctx.fillStyle = "rgba(15, 23, 42, 0.22)";
+    ctx.beginPath(); ctx.ellipse(m.x, m.y + r * 0.78, r * 0.9, r * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.translate(m.x, m.y - bounce);
+    ctx.scale(squash, 2 - squash);
+
+    // Flapping bat wings
+    if (m.style === "bat") {
+      const flap = Math.sin(m.animPhase * 2.5) * 10;
+      ctx.fillStyle = "#4338ca";
+      ctx.beginPath(); ctx.ellipse(-r - 6, -4 + flap * 0.5, 13, 7, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(r + 6, -4 + flap * 0.5, 13, 7, 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Squishy Jelly Body
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = m.hitFlash > 0 ? "#ffffff" : m.slowTimer > 0 ? "#38bdf8" : m.body;
+    ctx.fill();
+    ctx.lineWidth = m.isBoss ? 4.5 : 3;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
+    // Glossy jelly highlight
+    ctx.fillStyle = "rgba(255,255,255,0.4)";
+    ctx.beginPath(); ctx.ellipse(-r * 0.32, -r * 0.35, r * 0.25, r * 0.14, -0.5, 0, Math.PI * 2); ctx.fill();
+
+    // Cute Armored Helmet or Boss Crown or Runner Headband
+    if (m.style === "armored") {
+      ctx.fillStyle = "#475569";
+      ctx.beginPath(); ctx.arc(0, -r * 0.2, r * 0.92, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2.5; ctx.stroke();
+    } else if (m.style === "runner") {
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-r * 0.92, -r * 0.42, r * 1.84, 6);
+    } else if (m.isBoss) {
+      ctx.font = "30px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("👑", 0, -r - 2);
+    }
+
+    // Big Expressive Eyes + Blush Cheeks
+    const eyeOff = r * 0.32;
+    if (m.sleepTimer > 0) {
+      ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-eyeOff - 5, -2); ctx.lineTo(-eyeOff + 5, -2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(eyeOff - 5, -2); ctx.lineTo(eyeOff + 5, -2); ctx.stroke();
+    } else {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(-eyeOff, -3, r * 0.24, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(eyeOff, -3, r * 0.24, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath(); ctx.arc(-eyeOff + m.dirX * 1.5, -3, r * 0.12, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(eyeOff + m.dirX * 1.5, -3, r * 0.12, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = m.cheek;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath(); ctx.arc(-r * 0.52, r * 0.2, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(r * 0.52, r * 0.2, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Cute smile/wobble mouth
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, r * 0.16, r * 0.18, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Sleep Zzz icon + Crisp HP bar
+    if (m.sleepTimer > 0) {
+      ctx.font = "900 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("💤", m.x + r * 0.8, m.y - r - 6);
+    }
+    const barW = m.isBoss ? 78 : 38;
+    const ratio = clamp(m.hp / Math.max(1, m.maxHp), 0, 1);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.beginPath(); ctx.roundRect(m.x - barW / 2, m.y - r - 18, barW, 7, 4); ctx.fill();
+    ctx.fillStyle = m.isBoss ? "#f59e0b" : "#ef4444";
+    ctx.beginPath(); ctx.roundRect(m.x - barW / 2 + 1, m.y - r - 17, Math.max(0, (barW - 2) * ratio), 5, 3); ctx.fill();
+  }
+
+  // ==================== HUD Sync & Loop ====================
+  function syncHud() {
     if (!G) return;
-    const pop = getPopInfo(G);
     $("hudGold").textContent = Math.floor(G.gold);
-    $("hudGoldRate").textContent = `+${getGoldPerSec(G)}/s`;
-    $("hudPop").textContent = `${pop.used} / ${pop.cap}`;
-    $("hudWave").textContent = G.endless ? `무한 W${G.wave}` : `WAVE ${Math.max(1, G.wave)}/${G.maxWaves}`;
-    $("hudNextWave").textContent = G.spawnQueue.length ? "진격 중" : `${Math.ceil(G.waveCountdown)}s`;
+    $("hudLives").textContent = G.lives;
+    $("hudWave").textContent = G.endless ? `무한 ${G.wave}` : `${G.wave} / ${G.maxWaves}`;
+    $("hudScore").textContent = G.score.toLocaleString();
 
-    $("barAllyHp").style.width = `${Math.round((G.allyCastleHp / G.allyCastleMaxHp) * 100)}%`;
-    $("txtAllyHp").textContent = `${Math.ceil(G.allyCastleHp)}`;
-    $("barEnemyHp").style.width = `${Math.round((G.enemyCastleHp / G.enemyCastleMaxHp) * 100)}%`;
-    $("txtEnemyHp").textContent = `${Math.ceil(G.enemyCastleHp)}`;
+    const bStar = $("btnMagicStar");
+    bStar.disabled = G.cdStar > 0;
+    $("txtCdStar").textContent = G.cdStar > 0 ? `충전 중 ${Math.ceil(G.cdStar)}초` : "준비 완료! [Q]";
 
-    const selHero = G.heroes.find((h) => h.id === G.selectedHeroId);
-    $("selectedHint").textContent = selHero ? `${selHero.badge} ${selHero.name} 선택됨` : "4형제 전체 이동";
+    const bSleep = $("btnMagicSleep");
+    bSleep.disabled = G.cdSleep > 0;
+    $("txtCdSleep").textContent = G.cdSleep > 0 ? `충전 중 ${Math.ceil(G.cdSleep)}초` : "준비 완료! [W]";
 
-    // Update hero HP bars & skill cooldown buttons smoothly
-    G.heroes.forEach((h) => {
-      const fill = $(`hpFill_${h.id}`);
-      const btn = $(`skillBtn_${h.id}`);
-      if (fill && h.unlocked) {
-        fill.style.width = `${Math.round((h.hp / Math.max(1, h.curMaxHp)) * 100)}%`;
-      }
-      if (btn) {
-        if (!h.unlocked) {
-          btn.disabled = G.gold < h.unlockCost;
-          btn.textContent = `✨ 소환 (${h.unlockCost}G)`;
-        } else if (!h.alive) {
-          btn.disabled = true;
-          btn.textContent = `💫 부활 ${Math.ceil(h.respawnTimer)}s`;
-        } else if (h.skillTimer > 0) {
-          btn.disabled = true;
-          btn.textContent = `⏳ ${Math.ceil(h.skillTimer)}s`;
-        } else {
-          btn.disabled = false;
-          btn.textContent = `[${h.key}] ${h.skillName}`;
-        }
-      }
-    });
-
-    // Update unit train button affordability
-    const popFull = pop.used >= pop.cap;
-    document.querySelectorAll("[data-train]").forEach((btn) => {
-      const k = btn.getAttribute("data-train");
-      const def = UNIT_DEFS[k];
-      btn.disabled = !def || G.gold < def.cost || popFull;
-    });
+    const bWave = $("btnNextWave");
+    bWave.disabled = G.waveActive;
+    bWave.classList.toggle("pulse-ready", !G.waveActive && G.pads.some((p) => p.tower));
+    if (G.waveActive) {
+      $("btnWaveLabel").textContent = `WAVE ${G.wave} 전투 중!`;
+      $("btnWaveSub").textContent = `남은 젤리 ${G.monsters.length + G.spawnQueue.length}마리`;
+    } else {
+      $("btnWaveLabel").textContent = `웨이브 ${G.wave + 1} 시작!`;
+      $("btnWaveSub").textContent = G.wave === 0 ? "형제를 세우고 눌러요!" : "준비되면 눌러주세요";
+    }
   }
 
-  // ==================== Main Loop & Input ====================
   function loop(ts) {
     if (!lastTs) lastTs = ts;
     const dt = (ts - lastTs) / 1000;
     lastTs = ts;
     stepGame(dt);
     renderFrame();
-    updateHudDom();
+    syncHud();
     rafId = requestAnimationFrame(loop);
   }
 
   function startNewGame(diffKey) {
     if (rafId) cancelAnimationFrame(rafId);
-    closeBuildPopover();
+    closeTowerPicker();
     $("titleScreen").classList.add("hidden");
     $("resultModal").classList.add("hidden");
+    $("helpModal").classList.add("hidden");
     $("gameShell").classList.remove("hidden");
 
-    G = createGameState(diffKey || selectedDiff);
+    G = createState(diffKey || selectedDiff);
     resizeCanvas();
-    renderHeroConsole();
-    updateHudDom();
-    showBanner(`${G.cfg.label} 전투 개시! 초록 터를 눌러 타워를 지으세요!`, 2800);
+    setCoach(
+      1,
+      "kkoryong",
+      "🩵 꼬룡이 가이드 (1단계)",
+      "안녕! 먼저 반짝이는 초록 꽃자리(+)를 눌러서 우리 4형제 중 한 명을 세워봐!"
+    );
+    syncHud();
     lastTs = 0;
     rafId = requestAnimationFrame(loop);
   }
 
-  function handleCanvasPointer(clientX, clientY) {
+  function handleCanvasTap(cx, cy) {
     if (!G || G.ended || G.paused) return;
-    const pt = screenToWorld(clientX, clientY);
-
-    // 1. Check build pads
-    for (let i = 0; i < G.towers.length; i++) {
-      const pad = G.towers[i];
+    const pt = screenToWorld(cx, cy);
+    for (let i = 0; i < G.pads.length; i++) {
+      const pad = G.pads[i];
       if (dist(pt, pad) <= 44) {
-        openBuildPopover(pad);
+        SFX.pop();
+        openTowerPicker(pad);
         return;
       }
     }
-    closeBuildPopover();
-
-    // 2. Check clicking directly on a hero to select
-    for (let i = 0; i < G.heroes.length; i++) {
-      const h = G.heroes[i];
-      if (h.unlocked && h.alive && dist(pt, h) <= 36) {
-        G.selectedHeroId = h.id;
-        renderHeroConsole();
-        addRingEffect(G, h.x, h.y, 44, "#fde047", 0.3);
-        return;
-      }
-    }
-
-    // 3. Move selected hero(es) to tapped spot (Warcraft Move Command!)
-    const tx = clamp(pt.x, 85, WORLD_W - 85);
-    const ty = clamp(pt.y, 95, WORLD_H - 85);
-    const targets = G.heroes.filter((h) => h.unlocked && h.alive && (G.selectedHeroId === "all" || G.selectedHeroId === h.id));
-    targets.forEach((h, idx) => {
-      const offY = targets.length > 1 ? (idx - (targets.length - 1) / 2) * 34 : 0;
-      h.moveTarget = { x: tx, y: clamp(ty + offY, 95, WORLD_H - 85) };
-    });
-    addRingEffect(G, tx, ty, 38, "#4ade80", 0.35);
-    SFX.arrow();
+    closeTowerPicker();
   }
 
   function init() {
     canvas = $("gameCanvas");
     ctx = canvas.getContext("2d");
-    renderBestRecordLine();
+    renderBestLine();
 
-    // Difficulty cards
-    document.querySelectorAll(".diff-card").forEach((card) => {
-      card.addEventListener("click", () => {
-        selectedDiff = card.getAttribute("data-diff") || "kids";
-        document.querySelectorAll(".diff-card").forEach((c) => c.classList.toggle("active", c === card));
+    document.querySelectorAll(".diff-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        selectedDiff = b.getAttribute("data-diff") || "kids";
+        document.querySelectorAll(".diff-btn").forEach((x) => x.classList.toggle("active", x === b));
       });
     });
 
@@ -1603,68 +1376,57 @@
     $("btnContinueEndless").addEventListener("click", () => {
       G.endless = true;
       G.ended = false;
-      G.waveCountdown = 3.0;
       $("resultModal").classList.add("hidden");
-      showBanner("🔥 무한 챌린지 개시! 최고 기록에 도전하세요!", 2600);
+      showBanner("🔥 무한 디펜스 시작! 최고 점수에 도전해요!", 2200);
     });
 
-    // Top HUD controls
-    $("btnStance").addEventListener("click", () => {
-      if (!G) return;
-      G.stance = G.stance === "attack" ? "defend" : "attack";
-      const btn = $("btnStance");
-      btn.textContent = G.stance === "attack" ? "⚔️ 총공격" : "🛡️ 기지수비";
-      btn.className = `hud-mini-btn ${G.stance === "attack" ? "is-attack" : "is-defend"}`;
+    $("btnHelp").addEventListener("click", () => {
+      if (G) G.paused = true;
+      $("helpModal").classList.remove("hidden");
     });
+    $("btnCloseHelp").addEventListener("click", () => {
+      $("helpModal").classList.add("hidden");
+      if (G) G.paused = false;
+    });
+    $("btnDismissCoach").addEventListener("click", () => {
+      if (G) G.coachDismissed = true;
+      $("coachBubble").classList.add("hidden");
+    });
+    $("btnClosePicker").addEventListener("click", closeTowerPicker);
+    $("btnNextWave").addEventListener("click", launchNextWave);
+    $("btnMagicStar").addEventListener("click", castStarShower);
+    $("btnMagicSleep").addEventListener("click", castGlobalSleep);
+
     $("btnSpeed").addEventListener("click", () => {
       if (!G) return;
       G.speedMult = G.speedMult === 1 ? 2 : 1;
       $("btnSpeed").textContent = `⏩ ${G.speedMult}x`;
     });
     $("btnSound").addEventListener("click", () => {
-      SFX.enabled = !SFX.enabled;
-      $("btnSound").textContent = SFX.enabled ? "🔊" : "🔇";
+      SFX.on = !SFX.on;
+      $("btnSound").textContent = SFX.on ? "🔊" : "🔇";
     });
     $("btnPause").addEventListener("click", () => {
       if (!G) return;
       G.paused = !G.paused;
       $("btnPause").textContent = G.paused ? "▶" : "⏸";
     });
-    $("btnMenuHome").addEventListener("click", () => {
+    $("btnHome").addEventListener("click", () => {
       if (rafId) cancelAnimationFrame(rafId);
       $("gameShell").classList.add("hidden");
       $("titleScreen").classList.remove("hidden");
     });
-    $("btnCloseBp").addEventListener("click", closeBuildPopover);
 
-    // Train buttons
-    document.querySelectorAll("[data-train]").forEach((btn) => {
-      btn.addEventListener("click", () => trainUnit(btn.getAttribute("data-train")));
-    });
-
-    // Canvas mouse & touch
     canvas.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      handleCanvasPointer(e.clientX, e.clientY);
-    });
-    canvas.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      handleCanvasPointer(e.clientX, e.clientY);
+      handleCanvasTap(e.clientX, e.clientY);
     });
 
-    // Keyboard shortcuts: Q/W/E/R skills, 1-4 select hero, A select all, Space pause
     document.addEventListener("keydown", (e) => {
       if (!G || G.ended) return;
       const k = e.key.toLowerCase();
-      if (k === "q") castHeroSkill("kkoryong");
-      else if (k === "w") castHeroSkill("ttungryong");
-      else if (k === "e") castHeroSkill("gwiryeong");
-      else if (k === "r") castHeroSkill("naryong");
-      else if (k === "1") unlockOrSelectHero("kkoryong");
-      else if (k === "2") unlockOrSelectHero("ttungryong");
-      else if (k === "3") unlockOrSelectHero("gwiryeong");
-      else if (k === "4") unlockOrSelectHero("naryong");
-      else if (k === "a") { G.selectedHeroId = "all"; renderHeroConsole(); }
+      if (k === "q") castStarShower();
+      else if (k === "w") castGlobalSleep();
       else if (k === " ") { e.preventDefault(); $("btnPause").click(); }
     });
 
