@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>⚔️ 꼬룡이 크래프트 | Kkoryong Craft RTS</title>
+  <link rel="stylesheet" href="./styles.css?v=1.0" />
+</head>
+<body>
+  <!-- ==================== 타이틀 / 난이도 선택 화면 ==================== -->
+  <div id="titleScreen" class="overlay-screen">
+    <div class="title-card">
+      <div class="title-badge">⚔️ WARCRAFT-STYLE HERO RTS · 무료 웹 게임</div>
+      <h1 class="game-logo">🐉 꼬룡이 크래프트</h1>
+      <p class="game-tagline">자원 캐고 · 타워 짓고 · 꼬룡이 4형제 필살기로 어둠의 성채를 무너뜨려라!</p>
+
+      <div class="hero-showcase">
+        <div class="hs-item hs-kkoryong">
+          <img src="./assets/kkoryong.png" alt="꼬룡이" />
+          <strong>💚 꼬룡이</strong>
+          <span>전사 · 번개 돌격 [Q]</span>
+        </div>
+        <div class="hs-item hs-ttungryong">
+          <img src="./assets/ttungryong.png" alt="뚱룡이" />
+          <strong>🩷 뚱룡이</strong>
+          <span>탱커 · 도넛 회복 [W]</span>
+        </div>
+        <div class="hs-item hs-gwiryeong">
+          <img src="./assets/gwiryeong.png" alt="귀룡이" />
+          <strong>💙 귀룡이</strong>
+          <span>마법사 · 거울 광선 [E]</span>
+        </div>
+        <div class="hs-item hs-naryong">
+          <img src="./assets/naryong.png" alt="나룡이" />
+          <strong>💛 나룡이</strong>
+          <span>서포터 · 꿈나라 수면 [R]</span>
+        </div>
+      </div>
+
+      <div class="diff-grid" id="diffGrid">
+        <button type="button" class="diff-card active" data-diff="kids">
+          <span class="dc-ic">🐣</span>
+          <strong>키즈 모드 (5~8세)</strong>
+          <small>4형제 전원 출격 · 넉넉한 골드 · 느린 적</small>
+        </button>
+        <button type="button" class="diff-card" data-diff="standard">
+          <span class="dc-ic">⚔️</span>
+          <strong>스탠다드 (9~13세)</strong>
+          <small>자원·타워·병종 조합 · 진짜 워크래프트!</small>
+        </button>
+        <button type="button" class="diff-card" data-diff="master">
+          <span class="dc-ic">🔥</span>
+          <strong>마스터 (중학생~성인)</strong>
+          <small>강력한 보스 러시 · 빌드 최적화 도전</small>
+        </button>
+      </div>
+
+      <div class="title-actions">
+        <button id="btnStartGame" class="btn-play-main" type="button">⚔️ 전투 시작하기!</button>
+      </div>
+      <div id="bestRecordLine" class="best-record-line">🏆 최고 기록: 아직 기록 없음</div>
+      <div class="controls-hint">
+        💡 <b>조작법</b>: 땅 터치/클릭 = 영웅 이동 · <b>[Q/W/E/R]</b> = 필살기 · <b>초록 원형 터</b> 클릭 = 타워 건설/업그레이드!
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 메인 게임 화면 ==================== -->
+  <div id="gameShell" class="game-shell hidden">
+    <!-- 상단 워크래프트 자원/웨이브 바 -->
+    <header class="hud-top">
+      <div class="hud-top-left">
+        <div class="res-pill gold-pill">
+          <span class="res-ic">🪙</span>
+          <strong id="hudGold">180</strong>
+          <small id="hudGoldRate">+8/s</small>
+        </div>
+        <div class="res-pill pop-pill">
+          <span class="res-ic">🍗</span>
+          <strong id="hudPop">4 / 14</strong>
+        </div>
+        <div class="res-pill wave-pill">
+          <span class="res-ic">🌊</span>
+          <strong id="hudWave">WAVE 1/10</strong>
+          <small id="hudNextWave">15s</small>
+        </div>
+      </div>
+
+      <div class="hud-top-center">
+        <div class="castle-bars">
+          <div class="cb-wrap is-ally">
+            <span>🏰 아군 성채</span>
+            <div class="cb-track"><div id="barAllyHp" class="cb-fill" style="width:100%"></div></div>
+            <small id="txtAllyHp">1200</small>
+          </div>
+          <div class="cb-wrap is-enemy">
+            <span>👹 어둠 성채</span>
+            <div class="cb-track"><div id="barEnemyHp" class="cb-fill" style="width:100%"></div></div>
+            <small id="txtEnemyHp">1500</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <button id="btnStance" class="hud-mini-btn is-attack" type="button" title="아군 부대 명령">⚔️ 총공격</button>
+        <button id="btnSpeed" class="hud-mini-btn" type="button" title="게임 속도">⏩ 1x</button>
+        <button id="btnSound" class="hud-mini-btn" type="button" title="효과음">🔊</button>
+        <button id="btnPause" class="hud-mini-btn" type="button" title="일시정지">⏸</button>
+        <button id="btnMenuHome" class="hud-mini-btn" type="button" title="타이틀로">🏠</button>
+      </div>
+    </header>
+
+    <!-- 중앙 전장 캔버스 -->
+    <main class="battle-stage" id="battleStage">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- 상단 배너 알림 (웨이브/보스/레벨업) -->
+      <div id="waveBanner" class="wave-banner hidden">⚔️ WAVE 1 시작!</div>
+
+      <!-- 타워 건설 / 업그레이드 팝오버 -->
+      <div id="buildPopover" class="build-popover hidden">
+        <div class="bp-head">
+          <strong id="bpTitle">🏗️ 건설 터 #1</strong>
+          <button id="btnCloseBp" class="bp-close" type="button">✕</button>
+        </div>
+        <div id="bpOptions" class="bp-options"></div>
+      </div>
+    </main>
+
+    <!-- 하단 워크래프트 커맨드 콘솔 -->
+    <footer class="hud-bottom">
+      <!-- 1. 영웅 4형제 카드 & 필살기 -->
+      <div class="console-section console-heroes" id="heroConsole"></div>
+
+      <!-- 2. 병영 유닛 생산 & 일꾼 -->
+      <div class="console-section console-units">
+        <div class="console-label">🏰 병영 생산 <span id="selectedHint" class="sel-hint">전체 영웅 선택됨</span></div>
+        <div class="unit-btn-grid">
+          <button type="button" class="cmd-btn" data-train="worker" id="btnTrainWorker">
+            <span class="cb-emo">👷</span>
+            <span class="cb-name">일꾼</span>
+            <span class="cb-cost">🪙 50</span>
+          </button>
+          <button type="button" class="cmd-btn" data-train="knight" id="btnTrainKnight">
+            <span class="cb-emo">⚔️</span>
+            <span class="cb-name">기사</span>
+            <span class="cb-cost">🪙 35</span>
+          </button>
+          <button type="button" class="cmd-btn" data-train="archer" id="btnTrainArcher">
+            <span class="cb-emo">🏹</span>
+            <span class="cb-name">궁수</span>
+            <span class="cb-cost">🪙 45</span>
+          </button>
+          <button type="button" class="cmd-btn" data-train="healer" id="btnTrainHealer">
+            <span class="cb-emo">✨</span>
+            <span class="cb-name">치유사</span>
+            <span class="cb-cost">🪙 60</span>
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== 승리 / 패배 / 무한모드 결과 모달 ==================== -->
+  <div id="resultModal" class="overlay-screen hidden">
+    <div class="result-card">
+      <div id="resEmoji" class="res-emoji">🏆</div>
+      <h2 id="resTitle">승리! 어둠의 성채를 무너뜨렸습니다!</h2>
+      <p id="resDesc" class="res-desc">꼬룡이 4형제가 왕국을 지켜냈어요!</p>
+      <div id="resStats" class="res-stats"></div>
+      <div class="res-actions">
+        <button id="btnContinueEndless" class="btn-play-main hidden" type="button">🔥 무한 웨이브 계속 도전!</button>
+        <button id="btnPlayAgain" class="btn-play-main" type="button">🔄 다시 도전하기</button>
+        <button id="btnBackTitle" class="btn-secondary" type="button">🏠 난이도 선택</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./game.js?v=1.0"></script>
+</body>
+</html>
